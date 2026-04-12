@@ -1,58 +1,108 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Quottos
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Quottos** is a simple Laravel-based application/API for getting random quotes.
 
-## About Laravel
+Its main goal is to be a clean and practical example of how to build a small API project with Laravel while keeping the codebase easy to understand and learn from.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+It also includes a minimal user interface to make it easier to manage quotes.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Table of Contents
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- [Features](#features)
+- [Purpose](#purpose)
+- [Tech Stack](#tech-stack)
+- [Local Installation](#local-installation)
+- [Command Line Goodies](#command-line-goodies)
+- [Technical specifications](#technical-specifications)
+- [Contributing](#contributing)
+- [License](#license)
 
-## Learning Laravel
+## Features
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- Get random quotes at any time!
+- Minimal UI for managing quotes
+- Simple Laravel API structure
+- Clean and readable codebase for learning purposes
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Purpose
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+Quottos was created as a lightweight Laravel API example for developers who want to explore a minimal but well-structured project.
 
-## Agentic Development
+It focuses on simplicity, readability, and a pleasant developer experience instead of unnecessary complexity.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Tech Stack
+
+- Laravel
+- Livewire
+- Flux UI
+- Tailwind CSS
+
+## Local Installation
+
+> **Requires [PHP 8.4+](https://php.net/releases/)**.\
+> **Requires [Node.js 22+](https://php.net/releases/)**.
 
 ```bash
-composer require laravel/boost --dev
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate
+npm install
+npm run build
 
-php artisan boost:install
+composer dev
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+or
+
+Use the setup script
+```bash
+composer setup
+
+composer dev
+```
+
+### Command Line Goodies
+
+Update the project requirements
+```bash
+composer update:requirements
+```
+
+Clear and rebuild application caches
+```bash
+composer cache:clear
+```
+
+Run the code formatter
+```bash
+composer lint
+```
+
+Check formatting without modifying files
+```bash
+composer test:lint
+```
+
+Run the test suite
+```bash
+composer test
+```
+
+## Technical Specifications
+
+This project follows a few important technical conventions:
+
+- The API should comply with the **[JSON:API](https://jsonapi.org/)** specification
+- Endpoints should return consistent resource structures
+- Error responses should use a standardized format
 
 ## Contributing
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Contributions are welcome.  
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request.
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+**Quottos** was created by **[Diogoagc](https://github.com/diogoagc)** under the **[Creative Commons Attribution-NonCommercial 4.0 International License](https://creativecommons.org/licenses/by-nc/4.0/)**.
+You are free to use, share, and adapt this project for **non-commercial purposes** as long as proper credit is given.
