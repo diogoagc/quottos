@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\BelongsToUser;
+use App\Models\Concerns\HasCreator;
 use App\Models\Concerns\HasUniqueSlug;
 use Database\Factories\AuthorFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -12,7 +12,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
- * @property int $user_id
+ * @property int $created_by
  * @property string $name
  * @property string $slug
  * @property Carbon|null $created_at
@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
 #[UseFactory(AuthorFactory::class)]
 final class Author extends Model
 {
-    use BelongsToUser;
+    use HasCreator;
     use HasFactory;
     use HasUniqueSlug;
 
