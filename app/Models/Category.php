@@ -4,25 +4,31 @@ namespace App\Models;
 
 use App\Models\Concerns\HasCreator;
 use App\Models\Concerns\HasUniqueSlug;
+use App\Models\Concerns\HasValidator;
+use Database\Factories\CategoryFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
- * @property int $created_by
+ * @property int|null $created_by
+ * @property int|null $validated_by
  * @property string $name
  * @property string $slug
+ * @property Carbon|null $validated_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 #[UseFactory(CategoryFactory::class)]
-class Category extends Model
+final class Category extends Model
 {
     use HasCreator;
     use HasFactory;
     use HasUniqueSlug;
+    use HasValidator;
 
     /**
      * @var list<string>
@@ -31,4 +37,12 @@ class Category extends Model
         'name',
         'slug',
     ];
+
+    /**
+     * @return BelongsToMany<Quote, $this>
+     */
+    public function quotes(): BelongsToMany
+    {
+        return $this->belongsToMany(Quote::class);
+    }
 }

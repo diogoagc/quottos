@@ -18,8 +18,18 @@ class AuthorFactory extends Factory
     public function definition(): array
     {
         return [
-            'user_id' => User::factory(),
             'name' => fake()->name(),
+            'created_by' => User::factory(),
         ];
+    }
+
+    public function validated(?User $user = null): static
+    {
+        return $this->state(function () use ($user) {
+            return [
+                'validated_by' => $user?->id ?? User::factory(),
+                'validated_at' => now(),
+            ];
+        });
     }
 }
