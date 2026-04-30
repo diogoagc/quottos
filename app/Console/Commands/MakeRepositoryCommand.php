@@ -4,47 +4,28 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
-use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
 
 #[Signature('make:repository {name}')]
 #[Description('Create a new repository class')]
-class MakeRepositoryCommand extends Command
+class MakeRepositoryCommand extends MakeClassCommand
 {
-    /**
-     * Execute the console command.
-     */
-    public function handle(): int
+    protected function baseNamespace(): string
     {
-        $name = Str::studly($this->argument('name'));
+        return 'App\\Repositories';
+    }
 
-        if (!str_ends_with($name, 'Repository')) {
-            $name .= 'Repository';
-        }
+    protected function basePath(): string
+    {
+        return 'Repositories';
+    }
 
-        $path = app_path("Repositories/{$name}.php");
-        $namespace = 'App\\Repositories';
+    protected function stubPath(): string
+    {
+        return 'stubs/repository.stub';
+    }
 
-        if (File::exists($path)) {
-            $this->error("Repository already exists: {$name}");
-            return self::FAILURE;
-        }
-
-        File::ensureDirectoryExists(dirname($path));
-
-        $stub = File::get(base_path('stubs/repository.stub'));
-
-        $content = str_replace(
-            ['{{ namespace }}', '{{ class }}'],
-            [$namespace, $name],
-            $stub
-        );
-
-        File::put($path, $content);
-
-        $this->info("Repository created successfully: {$path}");
-
-        return self::SUCCESS;
+    protected function typeName(): string
+    {
+        return 'Repository';
     }
 }
