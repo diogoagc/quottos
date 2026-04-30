@@ -3,47 +3,57 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Author\StoreAuthorRequest;
+use App\Http\Requests\Api\V1\Author\UpdateAuthorRequest;
+use App\Models\Author;
+use App\Services\Author\AuthorService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class AuthorController extends Controller
+final class AuthorController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function __construct(
+        protected AuthorService $authorService
+    ) {}
+
+    public function index(Request $request): JsonResponse
     {
-        //
+        return response()->json([
+            'authors' => $this->authorService->paginate($request->integer('per_page', 15)),
+        ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function store(StoreAuthorRequest $request): JsonResponse
     {
-        //
+        $author = $this->authorService->create($request->payload());
+
+        return response()->json([
+            'message' => 'Author created successfully.',
+            'author' => $author,
+        ], 201);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
+    public function show(Author $author): JsonResponse
     {
-        //
+        return response()->json([
+            'author' => $author,
+        ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, string $id)
+    public function update(UpdateAuthorRequest $request, Author $author): JsonResponse
     {
-        //
+        $author = $this->authorService->update($author, $request->payload());
+
+        return response()->json([
+            'message' => 'Author updated successfully.',
+            'author' => $author,
+        ]);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
+    public function destroy(Author $author): JsonResponse
     {
-        //
+        $this->authorService->delete($author);
+
+        return response()->json([], 204);
     }
 }
