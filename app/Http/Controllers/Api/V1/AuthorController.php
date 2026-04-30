@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Author\StoreAuthorRequest;
 use App\Http\Requests\Api\V1\Author\UpdateAuthorRequest;
+use App\Http\Resources\AuthorResource;
 use App\Models\Author;
 use App\Services\Author\AuthorService;
 use Illuminate\Http\JsonResponse;
@@ -14,12 +15,15 @@ final class AuthorController extends Controller
 {
     public function __construct(
         protected AuthorService $authorService
-    ) {}
+    ) {
+    }
 
     public function index(Request $request): JsonResponse
     {
         return response()->json([
-            'authors' => $this->authorService->paginate($request->integer('per_page', 15)),
+            'authors' => AuthorResource::collection(
+                $this->authorService->paginate($request->integer('per_page', 15))
+            ),
         ]);
     }
 
@@ -29,14 +33,14 @@ final class AuthorController extends Controller
 
         return response()->json([
             'message' => 'Author created successfully.',
-            'author' => $author,
+            'author' => new AuthorResource($author),
         ], 201);
     }
 
     public function show(Author $author): JsonResponse
     {
         return response()->json([
-            'author' => $author,
+            'author' => new AuthorResource($author),
         ]);
     }
 
@@ -46,7 +50,7 @@ final class AuthorController extends Controller
 
         return response()->json([
             'message' => 'Author updated successfully.',
-            'author' => $author,
+            'author' => new AuthorResource($author),
         ]);
     }
 

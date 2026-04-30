@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Category\StoreCategoryRequest;
 use App\Http\Requests\Api\V1\Category\UpdateCategoryRequest;
+use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Services\Category\CategoryService;
 use Illuminate\Http\JsonResponse;
@@ -14,12 +15,15 @@ final class CategoryController extends Controller
 {
     public function __construct(
         protected CategoryService $categoryService
-    ) {}
+    ) {
+    }
 
     public function index(Request $request): JsonResponse
     {
         return response()->json([
-            'categories' => $this->categoryService->paginate($request->integer('per_page', 15)),
+            'categories' => CategoryResource::collection(
+                $this->categoryService->paginate($request->integer('per_page', 15))
+            ),
         ]);
     }
 
@@ -29,14 +33,14 @@ final class CategoryController extends Controller
 
         return response()->json([
             'message' => 'Category created successfully.',
-            'category' => $category,
+            'category' => new CategoryResource($category),
         ], 201);
     }
 
     public function show(Category $category): JsonResponse
     {
         return response()->json([
-            'category' => $category,
+            'category' => new CategoryResource($category),
         ]);
     }
 
@@ -46,7 +50,7 @@ final class CategoryController extends Controller
 
         return response()->json([
             'message' => 'Category updated successfully.',
-            'category' => $category,
+            'category' => new CategoryResource($category),
         ]);
     }
 
