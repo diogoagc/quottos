@@ -3,47 +3,50 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Quote\StoreQuoteRequest;
+use App\Http\Requests\Api\V1\Quote\UpdateQuoteRequest;
+use App\Http\Resources\QuoteResource;
+use App\Models\Quote;
+use App\Services\Quote\QuoteService;
 use Illuminate\Http\Request;
 
-class QuoteController extends Controller
+final class QuoteController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        //
+    public function __construct(
+        protected QuoteService $quoteService
+    ) {
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function index(Request $request)
     {
-        //
+        return QuoteResource::collection(
+            $this->quoteService->paginate($request->integer('per_page', 15))
+        );
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
+    public function store(StoreQuoteRequest $request)
     {
-        //
+        $quote = $this->quoteService->create($request->payload());
+
+        return new QuoteResource($quote);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, string $id)
+    public function show(Quote $quote)
     {
-        //
+        return new QuoteResource($quote);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
+    public function update(UpdateQuoteRequest $request, Quote $quote)
     {
-        //
+        $quote = $this->quoteService->update($quote, $request->payload());
+
+        return new QuoteResource($quote);
+    }
+
+    public function destroy(Quote $quote)
+    {
+        $this->quoteService->delete($quote);
+
+        return response()->noContent();
     }
 }
