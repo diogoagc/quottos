@@ -8,7 +8,6 @@ use App\Http\Requests\Api\V1\Author\UpdateAuthorRequest;
 use App\Http\Resources\AuthorResource;
 use App\Models\Author;
 use App\Services\Author\AuthorService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 final class AuthorController extends Controller
@@ -18,46 +17,36 @@ final class AuthorController extends Controller
     ) {
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(Request $request)
     {
-        return response()->json([
-            'authors' => AuthorResource::collection(
-                $this->authorService->paginate($request->integer('per_page', 15))
-            ),
-        ]);
+        return AuthorResource::collection(
+            $this->authorService->paginate($request->integer('per_page', 15))
+        );
     }
 
-    public function store(StoreAuthorRequest $request): JsonResponse
+    public function store(StoreAuthorRequest $request)
     {
         $author = $this->authorService->create($request->payload());
 
-        return response()->json([
-            'message' => 'Author created successfully.',
-            'author' => new AuthorResource($author),
-        ], 201);
+        return new AuthorResource($author);
     }
 
-    public function show(Author $author): JsonResponse
+    public function show(Author $author)
     {
-        return response()->json([
-            'author' => new AuthorResource($author),
-        ]);
+        return new AuthorResource($author);
     }
 
-    public function update(UpdateAuthorRequest $request, Author $author): JsonResponse
+    public function update(UpdateAuthorRequest $request, Author $author)
     {
         $author = $this->authorService->update($author, $request->payload());
 
-        return response()->json([
-            'message' => 'Author updated successfully.',
-            'author' => new AuthorResource($author),
-        ]);
+        return new AuthorResource($author);
     }
 
-    public function destroy(Author $author): JsonResponse
+    public function destroy(Author $author)
     {
         $this->authorService->delete($author);
 
-        return response()->json([], 204);
+        return response()->noContent();
     }
 }

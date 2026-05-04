@@ -8,7 +8,6 @@ use App\Http\Requests\Api\V1\Category\UpdateCategoryRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Services\Category\CategoryService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 final class CategoryController extends Controller
@@ -18,46 +17,36 @@ final class CategoryController extends Controller
     ) {
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(Request $request)
     {
-        return response()->json([
-            'categories' => CategoryResource::collection(
-                $this->categoryService->paginate($request->integer('per_page', 15))
-            ),
-        ]);
+        return CategoryResource::collection(
+            $this->categoryService->paginate($request->integer('per_page', 15))
+        );
     }
 
-    public function store(StoreCategoryRequest $request): JsonResponse
+    public function store(StoreCategoryRequest $request)
     {
         $category = $this->categoryService->create($request->payload());
 
-        return response()->json([
-            'message' => 'Category created successfully.',
-            'category' => new CategoryResource($category),
-        ], 201);
+        return new CategoryResource($category);
     }
 
-    public function show(Category $category): JsonResponse
+    public function show(Category $category)
     {
-        return response()->json([
-            'category' => new CategoryResource($category),
-        ]);
+        return new CategoryResource($category);
     }
 
-    public function update(UpdateCategoryRequest $request, Category $category): JsonResponse
+    public function update(UpdateCategoryRequest $request, Category $category)
     {
         $category = $this->categoryService->update($category, $request->payload());
 
-        return response()->json([
-            'message' => 'Category updated successfully.',
-            'category' => new CategoryResource($category),
-        ]);
+        return new CategoryResource($category);
     }
 
-    public function destroy(Category $category): JsonResponse
+    public function destroy(Category $category)
     {
         $this->categoryService->delete($category);
 
-        return response()->json([], 204);
+        return response()->noContent();
     }
 }
