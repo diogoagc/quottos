@@ -62,7 +62,7 @@ trait HasUniqueSlug
     {
         $slugColumn = static::slugColumn();
 
-        if (!$model->isDirty($slugColumn)) {
+        if (! $model->isDirty($slugColumn)) {
             return;
         }
 
@@ -106,7 +106,7 @@ trait HasUniqueSlug
         return static::query()
             ->when(
                 $ignoreId !== null,
-                static fn(Builder $query): Builder => $query->whereKeyNot($ignoreId)
+                static fn (Builder $query): Builder => $query->whereKeyNot($ignoreId)
             )
             ->where(static::slugColumn(), $slug)
             ->exists();

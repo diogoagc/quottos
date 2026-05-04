@@ -14,8 +14,7 @@ final class CategoryController extends Controller
 {
     public function __construct(
         protected CategoryService $categoryService
-    ) {
-    }
+    ) {}
 
     public function index(Request $request)
     {

@@ -25,21 +25,22 @@ abstract class MakeClassCommand extends Command
         $class = Str::studly(array_pop($parts)); // no suffix added
 
         $folders = collect($parts)
-            ->map(fn($part) => Str::studly($part));
+            ->map(fn ($part) => Str::studly($part));
 
         $subNamespace = $folders->implode('\\');
 
         $namespace = $this->baseNamespace()
-            . ($subNamespace ? "\\{$subNamespace}" : '');
+            .($subNamespace ? "\\{$subNamespace}" : '');
 
         $relativePath = $folders
             ->push($class)
             ->implode(DIRECTORY_SEPARATOR);
 
-        $path = app_path($this->basePath() . DIRECTORY_SEPARATOR . $relativePath . '.php');
+        $path = app_path($this->basePath().DIRECTORY_SEPARATOR.$relativePath.'.php');
 
         if (File::exists($path)) {
             $this->error("{$this->typeName()} already exists: {$class}");
+
             return self::FAILURE;
         }
 

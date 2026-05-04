@@ -14,8 +14,7 @@ final class QuoteController extends Controller
 {
     public function __construct(
         protected QuoteService $quoteService
-    ) {
-    }
+    ) {}
 
     public function index(Request $request)
     {

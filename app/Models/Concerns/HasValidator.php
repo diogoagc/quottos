@@ -48,7 +48,7 @@ trait HasValidator
     {
         $user ??= auth()->user();
 
-        if (!$user) {
+        if (! $user) {
             return;
         }
 

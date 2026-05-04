@@ -14,8 +14,7 @@ final class AuthorController extends Controller
 {
     public function __construct(
         protected AuthorService $authorService
-    ) {
-    }
+    ) {}
 
     public function index(Request $request)
     {
