@@ -4,7 +4,7 @@ namespace App\Services\Category;
 
 use App\Models\Category;
 use App\Repositories\Category\CategoryRepository;
-use Illuminate\Database\Eloquent\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 final class CategoryService
 {
