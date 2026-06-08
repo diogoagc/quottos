@@ -10,19 +10,19 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "dedoc/scramble": "^0.13.23",
-        "laravel/framework": "^13.9",
+        "dedoc/scramble": "^0.13.26",
+        "laravel/framework": "^13.14",
         "laravel/sanctum": "^4.3.2",
         "laravel/tinker": "^3.0.2"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24.1",
-        "laravel/boost": "^2.4.7",
-        "laravel/pail": "^1.2.6",
+        "laravel/boost": "^2.4.9",
+        "laravel/pail": "^1.2.7",
         "laravel/pint": "^1.29.1",
         "mockery/mockery": "^1.6.12",
         "nunomaduro/collision": "^8.9.4",
-        "pestphp/pest": "^4.7",
+        "pestphp/pest": "^4.7.2",
         "pestphp/pest-plugin-laravel": "^4.1"
     },
     "autoload": {
