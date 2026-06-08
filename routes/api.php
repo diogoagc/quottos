@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
 
-    Route::get('/health', fn () => response()->json([
+    Route::get('/health', fn() => response()->json([
         'status' => 'ok',
     ]));
 
@@ -19,12 +19,13 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', [AuthController::class, 'logout']);
-            Route::get('/user', fn (Request $request) => $request->user());
+            Route::get('/user', fn(Request $request) => $request->user());
         });
     });
 
-    Route::apiResource('authors', AuthorController::class);
-    Route::apiResource('categories', CategoryController::class);
-    Route::apiResource('quotes', QuoteController::class);
-
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::apiResource('authors', AuthorController::class);
+        Route::apiResource('categories', CategoryController::class);
+        Route::apiResource('quotes', QuoteController::class);
+    });
 });
