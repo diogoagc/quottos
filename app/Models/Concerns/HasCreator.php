@@ -50,4 +50,12 @@ trait HasCreator
     {
         return $this->belongsTo(User::class, static::creatorIdColumn());
     }
+
+    /**
+     * Determine if the model is owned by the given user.
+     */
+    public function isOwnedBy(User $user): bool
+    {
+        return $this->{static::creatorIdColumn()} === $user->id;
+    }
 }
