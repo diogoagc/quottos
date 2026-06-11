@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Author;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreAuthorRequest extends FormRequest
