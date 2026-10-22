@@ -5,6 +5,7 @@ namespace App\Services\Quote;
 use App\Models\Quote;
 use App\Repositories\Quote\QuoteRepository;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 final class QuoteService
 {
@@ -17,14 +18,38 @@ final class QuoteService
         return $this->quoteRepository->paginate($perPage);
     }
 
-    public function create(array $data): Quote
+    /**
+     * @param  list<int>  $categoryIds
+     */
+    public function create(array $data, array $categoryIds = []): Quote
     {
-        return $this->quoteRepository->create($data);
+        $quote = DB::transaction(function () use ($data, $categoryIds): Quote {
+            $quote = $this->quoteRepository->create($data);
+
+            $this->quoteRepository->syncCategories($quote, $categoryIds);
+
+            return $quote;
+        });
+
+        return $quote->load(['author', 'categories']);
     }
 
-    public function update(Quote $quote, array $data): Quote
+    /**
+     * @param  list<int>|null  $categoryIds  null keeps the existing categories, [] removes them all
+     */
+    public function update(Quote $quote, array $data, ?array $categoryIds = null): Quote
     {
-        return $this->quoteRepository->update($quote, $data);
+        $quote = DB::transaction(function () use ($quote, $data, $categoryIds): Quote {
+            $quote = $this->quoteRepository->update($quote, $data);
+
+            if ($categoryIds !== null) {
+                $this->quoteRepository->syncCategories($quote, $categoryIds);
+            }
+
+            return $quote;
+        });
+
+        return $quote->load(['author', 'categories']);
     }
 
     public function delete(Quote $quote): void

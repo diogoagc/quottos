@@ -29,6 +29,14 @@ final class QuoteRepository
         return $quote;
     }
 
+    /**
+     * @param  list<int>  $categoryIds
+     */
+    public function syncCategories(Quote $quote, array $categoryIds): void
+    {
+        $quote->categories()->sync($categoryIds);
+    }
+
     public function delete(Quote $quote): bool
     {
         return $quote->delete();
