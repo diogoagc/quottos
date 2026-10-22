@@ -1,0 +1,321 @@
+# Quottos: Status & Roadmap
+
+> Snapshot taken on **2026-10-21** at commit `c80e5a4`: Laravel 13.35, PHP 8.4.26 (local), Pest 4.7.
+>
+> Tick the boxes as you go. Aim for one checkbox per commit.
+
+- [1. The goal](#1-the-goal)
+- [2. What's done](#2-whats-done-)
+- [3. What's missing or wrong](#3-whats-missing-or-wrong)
+- [4. Decisions to take first](#4-decisions-to-take-first)
+- [5. Step-by-step guide](#5-step-by-step-guide)
+- [6. Definition of done](#6-definition-of-done)
+- [Appendix: target endpoints](#appendix-target-endpoints)
+
+---
+
+## 1. The goal
+
+Quottos should be a small, **practical reference API** built the Laravel way:
+
+- **Quotes API.** Users register, then create their own **authors**, **categories** and **quotes**.
+- **Read everything, write only your own.** Any user can fetch anyone's content, but only the owner can change it.
+- **Two roles.** `admin` can do anything. `user` owns their content and can read everyone's.
+- **Responses follow JSON:API** and are versioned under `/api/v1`. Scramble documents the API, Pest tests cover it, and Pint + Larastan check it in CI.
+- **Dependencies stay on their latest versions.**
+
+### House rules (from your references)
+
+The rest of this document applies these conventions. The numbers in the "Sources" column refer to:
+
+1. Laravel Daily: *API Starter Kit* video
+2. [`LaravelDaily/api-starter-kit`](https://github.com/LaravelDaily/api-starter-kit)
+3. Laravel Daily: *Laravel 13 JSON:API + Spatie Query Builder + Scramble* video
+4. [`JustSteveKing/api-skill`](https://laravel-news.com/an-opinionated-agent-skill-for-building-rest-apis-in-laravel)
+5. *Advanced Laravel API: Repository, Service Layer, DTO & Caching*
+
+| Topic | Rule for Quottos | Sources |
+|---|---|---|
+| Versioning | Put everything under `/api/v1`. Use the `Api\V1` namespace for controllers, requests and tests. | 1, 2, 4 |
+| Auth | Use stateless Sanctum Bearer tokens. Keep the auth code in plain controllers you own (no Fortify). | 1, 2, 4 |
+| Rate limiting | Apply `throttle:api` (60/min per user or IP) to every route, and a stricter `auth` limiter (5/min) to login/register. | 1, 2, 4 |
+| Controllers | Thin `apiResource` controllers with explicit return types. | 2, 3, 5 |
+| Validation | One Form Request per endpoint that takes input. Only validated data travels further. | all |
+| Data passing | `payload()` returns a `final readonly` DTO, not an array. | 4, 5 |
+| Logic | Service (business rules, transactions) → Repository (queries). See the note below. | 5 |
+| Authorization | Every action goes through a Policy. Admins short-circuit in `before()`. | 2, 4 |
+| Responses | Always a Laravel 13 `JsonApiResource`, never a raw model or array. | 3, 4 |
+| Status codes | `201` create · `204` delete/logout · `401` · `403` · `404` · `409` · `422` · `429` | 2, 4 |
+| Errors | The API never returns HTML. All errors share one JSON shape. | 2, 4 |
+| Lists | Spatie Query Builder with whitelisted `filter`, `sort` and `include`, paginated with a maximum page size. | 3, 4 |
+| Writes | Multi-step writes run inside a DB transaction. | 3, 4 |
+| Docs | Scramble at `/docs/api`, with Bearer auth documented. | 1, 2, 3 |
+| Tests | One Pest HTTP feature test per endpoint, covering the happy path and 401/403/404/422. | 2, 4 |
+| Quality gate | `composer test` runs Pint → Larastan → Pest. GitHub Actions runs the same steps. | 2 |
+| Models | `Model::shouldBeStrict()` outside production. Use the Laravel 13 model attributes (`#[Fillable]`, `#[Hidden]`). | 2, 4 |
+
+> **About Service + Repository:** sources 2–4 skip repositories and keep logic in controllers or Actions. Source 5 calls the full layered stack overkill for small apps. You picked Service + Repository, and it is a valid pattern to teach, so this roadmap keeps it. The catch is that each layer needs a real job (Phase 3). Right now the services only forward calls to the repositories.
+
+---
+
+## 2. What's done ✅
+
+| Area | What's there |
+|---|---|
+| Routing | `/api/v1` prefix, named `apiResource` routes for authors, categories and quotes, plus `/api/v1/health`. |
+| Auth | Sanctum register, login, logout and current user (`/auth/user`). |
+| Data model | `Author` 1-N `Quote`, `Quote` N-N `Category` (pivot `category_quote`), with foreign keys and unique slugs. |
+| Ownership | `created_by` is filled automatically (`HasCreator`) and checked with `isOwnedBy()`. Admins are flagged by `users.is_admin` and `User::isAdmin()`. |
+| Moderation fields | `validated_by` and `validated_at` columns plus the `HasValidator` trait. No endpoint uses them yet. |
+| Slugs | `HasUniqueSlug` generates unique slugs automatically and keeps them stable on update. |
+| Authorization | `AuthorPolicy`, `CategoryPolicy` and `QuotePolicy` let the owner or an admin update/delete. Only the Update Form Requests use them so far. |
+| Validation | Store/Update Form Requests per resource. `payload()` whitelists DB columns, and `categories()` tells "not sent" apart from "empty". |
+| Responses | Laravel 13 `JsonApiResource` for authors, categories and quotes, with sparse fieldsets and `?include=author,categories`. Creates return 201 and deletes return 204. |
+| Architecture | A Service and a Repository per resource, plus `make:service` / `make:repository` generators with stubs. |
+| Pagination | `?per_page=` on every index (default 15). |
+| Docs | Scramble is installed (`/docs/api`, local only). |
+| Factories & seeders | Factories for every model (with `validated()` and `withCategories()` states). Seeders for authors, categories and quotes. |
+| Tooling | Pint, Pest 4, Pail, and Laravel Boost with skills for Claude and Copilot. Composer scripts: `setup`, `dev`, `lint`, `test`, `update:requirements`. |
+| Project files | README, CONTRIBUTING, PR template, FUNDING, and a minimal home page (Tailwind 4 + Vite 8). |
+| Dependencies | All npm packages are current. Composer is only slightly behind (see 3.4). |
+
+---
+
+## 3. What's missing or wrong
+
+### 🔴 3.1 Bugs & security (fix these first)
+
+| # | Problem | Where |
+|---|---|---|
+| B1 | **`destroy` has no authorization.** Any logged-in user can delete anyone's author, category or quote. | `destroy()` in all three resource controllers |
+| B2 | **Quote categories are never saved.** `categories` is validated, but `categories()` is never called, so the value is silently dropped on create and update. | `QuoteController`, `QuoteService` |
+| B3 | **Deleting an author also deletes other users' quotes** (`cascadeOnDelete`). Deleting a category likewise detaches it from other users' quotes. Both break "never change things from others". | quotes and `category_quote` migrations |
+| B4 | **`is_admin` is mass-assignable.** It is safe today only because `AuthRepository` picks fields by hand. A single `User::create($request->validated())` would allow privilege escalation. | `#[Fillable]` on `app/Models/User.php` |
+| B5 | **`per_page` has no upper limit.** `?per_page=1000000` returns the whole table. | every `index()` |
+| B6 | **There is no rate limiting**, so login and register can be brute-forced. | `bootstrap/app.php`, `AppServiceProvider` |
+| B7 | **Errors aren't API-safe.** Without `Accept: application/json`, a validation error becomes a 302 redirect and a guest gets an empty 401. A 404 leaks the class name (`No query results for model [App\Models\Author] 7`). | `bootstrap/app.php` (`withExceptions` is empty) |
+| B8 | **Tokens never expire** (`expiration => null`), and old tokens are never pruned. | `config/sanctum.php` |
+| B9 | **Includes cause N+1 queries.** `GET /quotes?include=author,categories` runs two queries per quote, because `JsonApiResource` calls `loadMissing()` on each item. | `paginate()` in the repositories |
+| B10 | **`validated_at` has no cast.** It is a string, although the PHPDoc says `Carbon`. | `Author`, `Category`, `Quote` |
+| B11 | **Seeding is incomplete.** `DatabaseSeeder` never calls the other seeders and creates no admin. It also uses `WithoutModelEvents`, which turns off `HasUniqueSlug`, so calling `AuthorSeeder` from it would fail on `slug NOT NULL`. | `database/seeders/DatabaseSeeder.php` |
+| B12 | **Auth endpoints return the raw `User` model** (including `is_admin`) instead of a resource. `/auth/user` is also a closure route. | `AuthController`, `routes/api.php` |
+| B13 | **PHP versions and the lock file disagree.** `composer.json` requires `php ^8.5`, but local PHP is 8.4.26. `composer.lock` is stale (`composer validate` warns), and README and CLAUDE.md say 8.4. | `composer.json`, `composer.lock` |
+
+### 🟠 3.2 Missing features
+
+- **Tests.** Only the two example tests exist, and `RefreshDatabase` is commented out in `tests/Pest.php`.
+- **Filtering, sorting and search** on lists: by author, category, owner ("mine"), validated status and text, plus `sort=-created_at`.
+- **A random quote endpoint** (`GET /api/v1/quotes/random`). It is the README's headline feature.
+- **"My content."** A way to list only my own authors, categories or quotes (`filter[mine]=1`).
+- **Admin features.** Manage users (list, update, delete, promote/demote) and validate/unvalidate content. The `HasValidator` fields exist but no endpoint uses them.
+- **Richer resources.** Timestamps, validated status and a `creator` relationship on all three resources. A `quotes` relationship (with a count) on authors and categories.
+- **Profile (optional).** Update name/email, change password (revoking other tokens), delete account, log out of all devices.
+- **Scramble setup.** Title and version, the Bearer security scheme, and a decision on production access.
+- **CORS configuration**, with the allowed origins read from `.env`.
+- **A way to create the first admin.** A seeded admin user and/or an `app:make-admin {email}` command, plus a `UserFactory::admin()` state.
+
+### 🟡 3.3 Code quality & consistency
+
+- Controller methods have **no return types**, which CLAUDE.md requires.
+- **Authorization is handled three different ways.** Update checks in the Form Request, store returns `true`, and destroy does nothing.
+- Every policy method repeats `$user->isAdmin() ||`. A `before()` method would replace it.
+- `final` is used on some classes and not others. In `final` classes the promoted constructor properties are `protected` and should be `private readonly`.
+- Services and repositories accept an untyped `array $data`.
+- Services **only forward calls**. Business rules such as category sync, transactions, delete rules and eager loading don't exist yet.
+- `HasValidator` still uses untyped `scopeValidated($query)`. It should become a `#[Scope]` method with a typed `Builder`.
+- Model style is mixed: `User` uses `#[Fillable]` / `#[Hidden]` attributes, the other models use `$fillable` properties.
+- `AuthRepository` hashes the password itself, although the `hashed` cast already does that.
+- `/api/v1/health` duplicates Laravel's built-in `/up`.
+- `CategoryFactory` generates categories with `fake()->name()`, which produces people's names.
+- `AppServiceProvider` is empty: no `Model::shouldBeStrict()`, `Password::defaults()`, rate limiters or `DB::prohibitDestructiveCommands()`.
+- The auth routes have no names.
+- Duplicate author and category names are allowed, e.g. `Albert Einstein` ends up with the slug `albert-einstein-2`.
+
+### ⚪ 3.4 Tooling, CI & docs
+
+- **Outdated packages:**
+  - `laravel/framework` 13.35 → 13.38
+  - `dedoc/scramble` 0.13.47 → 0.13.49
+  - **Pest 4 → 5** (a major upgrade that needs PHPUnit 13)
+- **No static analysis** (Larastan).
+- **No CI** (there is no `.github/workflows`).
+- **No architecture tests** (Pest `arch()` presets).
+- **The README is out of date:**
+  - It mentions Livewire and Flux UI, which aren't installed.
+  - It lists a `composer cache:clear` script that doesn't exist.
+  - The Node.js link points to php.net.
+  - The PHP version is wrong.
+  - There is no API usage section.
+- **No `.ai/rules` yet**, so the project's conventions aren't recorded for agents.
+
+---
+
+## 4. Decisions to take first
+
+My recommendation is in **bold**, and the guide below assumes it. Change it here if you disagree.
+
+| Question | Options | Recommendation |
+|---|---|---|
+| Are authors and categories **shared** or **private**? | Shared catalog / private per user | **Shared, with unique names.** This is how the app works today, and it avoids five copies of "Albert Einstein". |
+| What happens when an author or category that **still has quotes** is deleted? | Cascade (today) / block / soft delete | **Block it with `409 Conflict` for everyone.** The quotes must be deleted or moved first. |
+| What does **"validated"** mean? | Admin approval before others can see it / a "verified" badge / drop it | **A verified badge.** Only admins can set it, everyone still sees everything, and it can be filtered with `filter[validated]=1`. |
+| Are **reads public** (no token needed)? | All public / only `random` public / all private | **Everything private except `GET /quotes/random`.** |
+| **Request** format | Full JSON:API documents / plain JSON | **Plain JSON in, JSON:API out.** That is what Laravel 13's `JsonApiResource` supports natively. |
+| **Error** format | Laravel default `{message, errors}` / JSON:API `errors[]` / RFC 9457 | **JSON:API `errors[]`**, because the README promises JSON:API. |
+| How are roles stored? | `is_admin` boolean / `role` enum | **Keep `is_admin`.** There are only two roles. |
+| IDs | Auto-increment / ULIDs (source 4) | **Keep auto-increment.** Policies already enforce ownership. |
+| Home page | Minimal UI / JSON landing page (sources 1, 2) | **A tiny landing page that links to `/docs/api`.** UI work comes last. |
+
+---
+
+## 5. Step-by-step guide
+
+Before each commit, run `vendor/bin/pint --dirty` and the related tests.
+
+### Phase 0: Environment & dependencies
+
+- [ ] Switch Herd to **PHP 8.5** with `herd use 8.5`, or `herd isolate 8.5` for this site only. `composer.json` already requires it.
+- [ ] Run `composer update -W`. This refreshes the lock file (fixes B13) and bumps Laravel and Scramble.
+- [ ] Upgrade to **Pest 5** with `composer require --dev pestphp/pest:^5.0 pestphp/pest-plugin-laravel:^5.0 -W`. Then follow Pest's upgrade guide and update the `phpunit.xml` schema.
+- [ ] Run `php artisan boost:update` so CLAUDE.md and AGENTS.md say PHP 8.5.
+- [ ] Install Larastan with `composer require --dev larastan/larastan`. Add a `phpstan.neon` (**level 5** on `app/`) and a `composer analyse` script.
+- [ ] Make `composer test` run Pint `--test`, then `analyse`, then `php artisan test`.
+- [ ] Fix the README: the stack, PHP 8.5, the Node link, and the missing `cache:clear` script.
+
+### Phase 1: Test foundation
+
+- [ ] Enable `RefreshDatabase` for `Feature` in `tests/Pest.php`, and remove the boilerplate (`toBeOne`, `something()`).
+- [ ] Add a `UserFactory::admin()` state.
+- [ ] Add `actingAsUser()` / `actingAsAdmin()` helpers that use `Sanctum::actingAs()`.
+- [ ] Write feature tests for the endpoints that exist today, mirroring the controllers: `tests/Feature/Api/V1/{Auth,Author,Category,Quote}Test.php`. Each endpoint should cover:
+  - guest → `401`
+  - owner → `200` / `201` / `204`
+  - another user → `403` on update and delete
+  - admin → allowed everywhere
+  - unknown id → `404`
+  - invalid input → `422` on the right field
+- [ ] Leave the tests for B1 and B2 failing. Phase 2 fixes them.
+
+### Phase 2: Bugs & security
+
+- [ ] **B1: authorize every action the same way.**
+  - Endpoints that take input (index, store, update) authorize in their Form Request's `authorize()`, e.g. `IndexAuthorRequest` → `viewAny`, `StoreAuthorRequest` → `create`.
+  - Show and destroy take no input, so they use Laravel 13's `#[Authorize('delete', 'author')]` attribute on the controller method instead.
+  - Add `before()` to every policy (`return $user->isAdmin() ? true : null;`) and remove the repeated `isAdmin() ||`.
+- [ ] **B4:** Remove `is_admin` from `#[Fillable]`. Admin code sets it with `forceFill()`.
+- [ ] **B2:** Sync categories in `QuoteService::create()` and `update()` inside `DB::transaction()`. Return the quote with `author` and `categories` loaded.
+- [ ] **B3:** Change the foreign keys `quotes.author_id` and `category_quote.category_id` to `restrictOnDelete()`. The project isn't deployed, so you can edit the original migrations and run `migrate:fresh --seed`. In the service, throw a dedicated exception (e.g. `ResourceInUseException`) that renders as `409` when the author or category still has quotes.
+- [ ] **B5:** Validate `per_page` in the Index Form Requests (`integer|min:1|max:100`).
+- [ ] **B6:** In `AppServiceProvider`, add `RateLimiter::for('api')` (60/min per user or IP) and `RateLimiter::for('auth')` (5/min per email + IP). Call `$middleware->throttleApi()` in `bootstrap/app.php`, and add `throttle:auth` to register and login.
+- [ ] **B7:** In `bootstrap/app.php`:
+  - Add `shouldRenderJsonWhen(fn ($request) => $request->is('api/*') || $request->expectsJson())`.
+  - Render JSON:API errors (`{"errors":[{"status","title","detail","source":{"pointer"}}]}`) for 401, 403, 404, 409, 422, 429 and 500.
+  - 404 says only "Resource not found". 500 shows details only when `APP_DEBUG` is on.
+- [ ] **B8:** Read `expiration` from `SANCTUM_EXPIRATION` (e.g. 30 days) in `config/sanctum.php` and `.env.example`. Schedule `sanctum:prune-expired --hours=24` daily in `routes/console.php`.
+- [ ] **B10:** Add `casts()` to the three models: `validated_at` → `datetime`, and `created_by` / `validated_by` → `integer`.
+- [ ] **B11:** In `DatabaseSeeder`:
+  - Remove `WithoutModelEvents`.
+  - Seed an admin (`admin@example.com`) and a user (`test@example.com`).
+  - Call the Category, Author and Quote seeders.
+  - Switch `CategoryFactory` to `fake()->unique()->word()`.
+- [ ] **B12:**
+  - Add a `UserResource` (`JsonApiResource`: `name`, `email`, `is_admin`, timestamps).
+  - `AuthController@me` replaces the closure.
+  - Register and login return `UserResource` with the token in `meta` (`token`, `token_type: Bearer`).
+  - Lowercase the email in `prepareForValidation()`.
+  - Name the auth routes.
+- [ ] Keep only one health check: remove `/api/v1/health` and use `/up`.
+
+### Phase 3: Make every layer earn its place
+
+- [ ] Add **DTOs** in `app/Http/Payloads/{Author,Category,Quote}/`, written as `final readonly` classes with `toArray()`, and make `payload()` return them. Update DTOs keep "not sent" separate from "empty". For example, `categories` is `null` when the field wasn't sent.
+- [ ] **Services** own the business rules: transactions, category sync, the 409 delete check, eager loading the models they return, and token creation in `AuthService`.
+- [ ] **Repositories** only build queries. The Query Builder from Phase 4 lives here.
+- [ ] Remove the manual `Hash::make()` from `AuthRepository`, since the `hashed` cast already hashes the password.
+- [ ] Make controllers, requests, services, repositories and policies `final`, with `private readonly` promoted properties. Update `stubs/service.stub` and `stubs/repository.stub` so generated classes follow the same style.
+- [ ] Give controllers explicit return types (`AnonymousResourceCollection`, `AuthorResource`, `Response`).
+- [ ] Use one model style everywhere: `#[Fillable]` / `#[Hidden]` like `User`. Turn the `HasValidator` scopes into `#[Scope]` methods with a typed `Builder`.
+- [ ] In `AppServiceProvider::boot()`, add `Model::shouldBeStrict(! $this->app->isProduction())`, `Password::defaults(...)` and `DB::prohibitDestructiveCommands($this->app->isProduction())`.
+
+### Phase 4: Features
+
+Each feature ships with its tests.
+
+- [ ] **Query Builder** (`composer require spatie/laravel-query-builder`), used in each repository's `paginate()`:
+  - **Filters:**
+    - quotes: `author`, `category`, `mine`, `validated`, `search` (partial on `content`)
+    - authors and categories: `name` (partial), `mine`, `validated`
+  - **Sorts:** `created_at`, `name` / `content`, with `defaultSort('-created_at')`.
+  - **Includes:**
+    - quotes: `author`, `categories`, `creator`
+    - authors and categories: `quotes`, `creator`
+  - The includes are eager-loaded, which **fixes B9**.
+- [ ] Make author and category names **unique**: `Rule::unique()` on store, and the same rule with `->ignore()` on update.
+- [ ] **Resources:**
+  - All three: add `created_at`, `updated_at`, `is_validated` and the `creator` relationship.
+  - Authors and categories: add the `quotes` relationship.
+- [ ] Add a **public, throttled `GET /api/v1/quotes/random`** that returns `QuoteResource` with the author and categories. Optionally support `filter[category]`.
+- [ ] **Moderation:** add `POST` and `DELETE /api/v1/{authors|categories|quotes}/{id}/validation` behind a `validate` policy ability. It returns `false` for normal users, and `before()` lets admins through.
+- [ ] **Admin user management:** `GET`, `PATCH` and `DELETE /api/v1/users[/{user}]`, admin only. Toggle `is_admin` with `forceFill()`, and never allow removing the last admin.
+- [ ] **Profile (optional):** `PATCH /auth/user`, `PUT /auth/password` (revokes the other tokens), `DELETE /auth/user` and `POST /auth/logout-all`.
+- [ ] **CORS:** run `php artisan config:publish cors` and read `allowed_origins` from `CORS_ALLOWED_ORIGINS`.
+
+### Phase 5: Docs, CI & guardrails
+
+- [ ] **Scramble:**
+  - Publish the config with `--tag=scramble-config`.
+  - Set the title, version and description, and document only `api/v1`.
+  - Add the Bearer scheme with `SecurityScheme::http('bearer')`.
+  - Decide whether the `viewApiDocs` gate allows production access.
+  - Add short PHPDoc summaries to the controller methods.
+- [ ] **Architecture tests:**
+  - `arch()->preset()->laravel()` and `arch()->preset()->security()`.
+  - Repositories are only used by services.
+  - No `dd`, `dump` or `ray` calls.
+- [ ] **GitHub Actions** (`.github/workflows/tests.yml`): PHP 8.5, `composer install`, then Pint `--test`, Larastan and Pest.
+- [ ] **Dependabot** for composer, npm and github-actions. This keeps your "always latest" rule without manual work.
+- [ ] Raise Larastan step by step (5 → 6 → … → max), fixing issues as you go.
+- [ ] Add an **API section to the README**:
+  - the auth flow (register → token → `Authorization: Bearer`)
+  - the endpoint table
+  - `filter`, `sort`, `include` and `page`
+  - the error format
+  - a link to `/docs/api`
+- [ ] Run Boost's **`/infer-conventions`** skill to record the final conventions in `.ai/rules`, so Claude and Copilot follow them.
+
+### Phase 6: Minimal UI (optional, last)
+
+- [ ] Turn the home page into a tiny landing page with a random quote and a link to the docs, or remove the UI claims from the README.
+
+---
+
+## 6. Definition of done
+
+- [ ] Every endpoint has feature tests for the happy path, 401, 403, 404 and 422, plus 409 and 429 where they apply.
+- [ ] Tests prove that a user can't change anything they don't own and that an admin can change everything.
+- [ ] No endpoint returns HTML or a raw model, and every error uses the same JSON:API shape.
+- [ ] `composer test` passes locally and in CI (Pint, Larastan, Pest and the architecture tests).
+- [ ] `composer outdated --direct` and `npm outdated` print nothing.
+- [ ] `/docs/api` documents every endpoint, including auth, query parameters and responses.
+- [ ] The README explains setup and API usage, and `.ai/rules` records the conventions.
+
+---
+
+## Appendix: target endpoints
+
+All endpoints use the `/api/v1` prefix. `{resource}` is `authors`, `categories` or `quotes`.
+
+| Method | URI | Access |
+|---|---|---|
+| `POST` | `/auth/register` | guest (`throttle:auth`) |
+| `POST` | `/auth/login` | guest (`throttle:auth`) |
+| `POST` | `/auth/logout` | user |
+| `GET` | `/auth/user` | user |
+| `GET` | `/quotes/random` | public |
+| `GET` | `/{resource}` | user (`filter`, `sort`, `include`, `page`) |
+| `GET` | `/{resource}/{id}` | user |
+| `POST` | `/{resource}` | user |
+| `PUT/PATCH` | `/{resource}/{id}` | owner or admin |
+| `DELETE` | `/{resource}/{id}` | owner or admin (`409` while it still has quotes) |
+| `POST/DELETE` | `/{resource}/{id}/validation` | admin |
+| `GET/PATCH/DELETE` | `/users[/{id}]` | admin |
