@@ -8,6 +8,14 @@ use App\Models\User;
 class AuthorPolicy
 {
     /**
+     * Perform pre-authorization checks.
+     */
+    public function before(User $user, string $ability): ?bool
+    {
+        return $user->isAdmin() ? true : null;
+    }
+
+    /**
      * Determine whether the user can view any models.
      */
     public function viewAny(User $user): bool
@@ -36,7 +44,7 @@ class AuthorPolicy
      */
     public function update(User $user, Author $author): bool
     {
-        return $user->isAdmin() || $author->isOwnedBy($user);
+        return $author->isOwnedBy($user);
     }
 
     /**
@@ -44,7 +52,7 @@ class AuthorPolicy
      */
     public function delete(User $user, Author $author): bool
     {
-        return $user->isAdmin() || $author->isOwnedBy($user);
+        return $author->isOwnedBy($user);
     }
 
     /**

@@ -8,6 +8,14 @@ use App\Models\User;
 class QuotePolicy
 {
     /**
+     * Perform pre-authorization checks.
+     */
+    public function before(User $user, string $ability): ?bool
+    {
+        return $user->isAdmin() ? true : null;
+    }
+
+    /**
      * Determine whether the user can view any models.
      */
     public function viewAny(User $user): bool
@@ -36,7 +44,7 @@ class QuotePolicy
      */
     public function update(User $user, Quote $quote): bool
     {
-        return $user->isAdmin() || $quote->isOwnedBy($user);
+        return $quote->isOwnedBy($user);
     }
 
     /**
@@ -44,7 +52,7 @@ class QuotePolicy
      */
     public function delete(User $user, Quote $quote): bool
     {
-        return $user->isAdmin() || $quote->isOwnedBy($user);
+        return $quote->isOwnedBy($user);
     }
 
     /**
