@@ -9,6 +9,7 @@ use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Services\Category\CategoryService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 final class CategoryController extends Controller
 {
@@ -18,6 +19,8 @@ final class CategoryController extends Controller
 
     public function index(Request $request)
     {
+        Gate::authorize('viewAny', Category::class);
+
         return CategoryResource::collection(
             $this->categoryService->paginate($request->integer('per_page', 15))
         );
@@ -32,6 +35,8 @@ final class CategoryController extends Controller
 
     public function show(Category $category)
     {
+        Gate::authorize('view', $category);
+
         return new CategoryResource($category);
     }
 
@@ -44,6 +49,8 @@ final class CategoryController extends Controller
 
     public function destroy(Category $category)
     {
+        Gate::authorize('delete', $category);
+
         $this->categoryService->delete($category);
 
         return response()->noContent();

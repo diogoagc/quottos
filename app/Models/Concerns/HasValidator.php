@@ -8,6 +8,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 trait HasValidator
 {
     /**
+     * Cast the validator columns to their native types.
+     */
+    protected function initializeHasValidator(): void
+    {
+        $this->mergeCasts([
+            static::validatorIdColumn() => 'integer',
+            static::validatedAtColumn() => 'datetime',
+        ]);
+    }
+
+    /**
      * Column that stores the validator id.
      */
     protected static function validatorIdColumn(): string

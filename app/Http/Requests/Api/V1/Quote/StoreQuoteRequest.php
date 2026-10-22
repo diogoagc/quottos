@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Quote;
 
+use App\Models\Quote;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -12,7 +13,7 @@ class StoreQuoteRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()->can('create', Quote::class);
     }
 
     /**

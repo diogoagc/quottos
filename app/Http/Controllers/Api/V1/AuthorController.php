@@ -9,6 +9,7 @@ use App\Http\Resources\AuthorResource;
 use App\Models\Author;
 use App\Services\Author\AuthorService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 final class AuthorController extends Controller
 {
@@ -18,6 +19,8 @@ final class AuthorController extends Controller
 
     public function index(Request $request)
     {
+        Gate::authorize('viewAny', Author::class);
+
         return AuthorResource::collection(
             $this->authorService->paginate($request->integer('per_page', 15))
         );
@@ -32,6 +35,8 @@ final class AuthorController extends Controller
 
     public function show(Author $author)
     {
+        Gate::authorize('view', $author);
+
         return new AuthorResource($author);
     }
 
@@ -44,6 +49,8 @@ final class AuthorController extends Controller
 
     public function destroy(Author $author)
     {
+        Gate::authorize('delete', $author);
+
         $this->authorService->delete($author);
 
         return response()->noContent();

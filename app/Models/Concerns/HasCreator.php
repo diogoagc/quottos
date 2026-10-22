@@ -16,6 +16,16 @@ trait HasCreator
     }
 
     /**
+     * Cast the creator id so ownership checks compare integers.
+     */
+    protected function initializeHasCreator(): void
+    {
+        $this->mergeCasts([
+            static::creatorIdColumn() => 'integer',
+        ]);
+    }
+
+    /**
      * Assign the authenticated user as creator when creating the model.
      */
     protected static function handleCreatorOnCreating(Model $model): void

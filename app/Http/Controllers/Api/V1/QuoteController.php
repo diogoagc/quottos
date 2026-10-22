@@ -9,6 +9,7 @@ use App\Http\Resources\QuoteResource;
 use App\Models\Quote;
 use App\Services\Quote\QuoteService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 final class QuoteController extends Controller
 {
@@ -18,6 +19,8 @@ final class QuoteController extends Controller
 
     public function index(Request $request)
     {
+        Gate::authorize('viewAny', Quote::class);
+
         return QuoteResource::collection(
             $this->quoteService->paginate($request->integer('per_page', 15))
         );
@@ -32,6 +35,8 @@ final class QuoteController extends Controller
 
     public function show(Quote $quote)
     {
+        Gate::authorize('view', $quote);
+
         return new QuoteResource($quote);
     }
 
@@ -44,6 +49,8 @@ final class QuoteController extends Controller
 
     public function destroy(Quote $quote)
     {
+        Gate::authorize('delete', $quote);
+
         $this->quoteService->delete($quote);
 
         return response()->noContent();
