@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Author;
 
+use App\Dtos\Author\UpdateAuthorDto;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -28,15 +29,10 @@ class UpdateAuthorRequest extends FormRequest
     }
 
     /**
-     * Payload for persistence (DB columns only)
-     *
-     * Ensures only intended fields are passed to the database layer.
-     * Keeps service and repository logic clean and predictable.
-     *
-     * @return array<string, mixed>
+     * Validated data for the service layer. Fields that weren't sent are null.
      */
-    public function payload(): array
+    public function payload(): UpdateAuthorDto
     {
-        return $this->only('name');
+        return UpdateAuthorDto::fromArray($this->validated());
     }
 }

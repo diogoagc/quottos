@@ -26,7 +26,7 @@ final class QuoteController extends Controller
 
     public function store(StoreQuoteRequest $request)
     {
-        $quote = $this->quoteService->create($request->payload(), $request->categories());
+        $quote = $this->quoteService->create($request->payload());
 
         return new QuoteResource($quote);
     }
@@ -40,7 +40,7 @@ final class QuoteController extends Controller
 
     public function update(UpdateQuoteRequest $request, Quote $quote)
     {
-        $quote = $this->quoteService->update($quote, $request->payload(), $request->categories());
+        $quote = $this->quoteService->update($quote, $request->payload());
 
         return new QuoteResource($quote);
     }

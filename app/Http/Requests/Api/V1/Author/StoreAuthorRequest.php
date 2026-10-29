@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Author;
 
+use App\Dtos\Author\StoreAuthorDto;
 use App\Models\Author;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -29,15 +30,10 @@ class StoreAuthorRequest extends FormRequest
     }
 
     /**
-     * Payload for persistence (DB columns only)
-     *
-     * This explicitly controls what goes into the database.
-     * Keeps the service and repository layers clean and predictable.
-     *
-     * @return array<string, mixed>
+     * Validated data for the service layer.
      */
-    public function payload(): array
+    public function payload(): StoreAuthorDto
     {
-        return $this->only('name');
+        return StoreAuthorDto::fromArray($this->validated());
     }
 }

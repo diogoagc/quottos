@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Quote;
 
+use App\Dtos\Quote\UpdateQuoteDto;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -38,37 +39,10 @@ class UpdateQuoteRequest extends FormRequest
     }
 
     /**
-     * Payload for persistence (DB columns only)
-     *
-     * This explicitly controls what goes into the database.
-     * Prevents accidental fields (like relationships) from leaking into queries.
-     *
-     * @return array<string, mixed>
+     * Validated data for the service layer. Fields that weren't sent are null.
      */
-    public function payload(): array
+    public function payload(): UpdateQuoteDto
     {
-        return $this->only(
-            'content',
-            'author_id'
-        );
-    }
-
-    /**
-     * Categories for relationship syncing
-     *
-     * Behavior:
-     * - null  → field not sent → do nothing (keep existing categories)
-     * - []    → empty array → remove all categories
-     * - [ids] → sync with provided categories
-     *
-     * This distinction is critical for clean API behavior.
-     *
-     * @return array<int, mixed>|null
-     */
-    public function categories(): ?array
-    {
-        return $this->has('categories')
-            ? $this->input('categories')
-            : null;
+        return UpdateQuoteDto::fromArray($this->validated());
     }
 }

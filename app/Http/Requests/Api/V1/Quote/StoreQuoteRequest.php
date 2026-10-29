@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Quote;
 
+use App\Dtos\Quote\StoreQuoteDto;
 use App\Models\Quote;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -39,32 +40,10 @@ class StoreQuoteRequest extends FormRequest
     }
 
     /**
-     * Payload for persistence (DB columns only)
-     *
-     * This explicitly controls what goes into the database.
-     * Prevents accidental fields (like relationships) from leaking into queries.
-     *
-     * @return array<string, mixed>
+     * Validated data for the service layer.
      */
-    public function payload(): array
+    public function payload(): StoreQuoteDto
     {
-        return $this->only('content', 'author_id');
-    }
-
-    /**
-     * Categories for relationship syncing
-     *
-     * Behavior:
-     * - missing field → defaults to [] (no categories assigned)
-     * - []            → explicitly no categories
-     * - [ids]         → assign categories
-     *
-     * Unlike update, we always return an array because this is a creation flow.
-     *
-     * @return array<int, mixed>
-     */
-    public function categories(): array
-    {
-        return $this->input('categories', []);
+        return StoreQuoteDto::fromArray($this->validated());
     }
 }

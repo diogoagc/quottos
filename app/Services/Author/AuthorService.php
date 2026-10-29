@@ -2,6 +2,8 @@
 
 namespace App\Services\Author;
 
+use App\Dtos\Author\StoreAuthorDto;
+use App\Dtos\Author\UpdateAuthorDto;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Author;
 use App\Repositories\Author\AuthorRepository;
@@ -18,14 +20,14 @@ final class AuthorService
         return $this->authorRepository->paginate($perPage);
     }
 
-    public function create(array $data): Author
+    public function create(StoreAuthorDto $payload): Author
     {
-        return $this->authorRepository->create($data);
+        return $this->authorRepository->create($payload->toArray());
     }
 
-    public function update(Author $author, array $data): Author
+    public function update(Author $author, UpdateAuthorDto $payload): Author
     {
-        return $this->authorRepository->update($author, $data);
+        return $this->authorRepository->update($author, $payload->toArray());
     }
 
     /**

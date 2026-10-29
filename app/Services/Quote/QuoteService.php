@@ -2,6 +2,8 @@
 
 namespace App\Services\Quote;
 
+use App\Dtos\Quote\StoreQuoteDto;
+use App\Dtos\Quote\UpdateQuoteDto;
 use App\Models\Quote;
 use App\Repositories\Quote\QuoteRepository;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -18,15 +20,12 @@ final class QuoteService
         return $this->quoteRepository->paginate($perPage);
     }
 
-    /**
-     * @param  list<int>  $categoryIds
-     */
-    public function create(array $data, array $categoryIds = []): Quote
+    public function create(StoreQuoteDto $payload): Quote
     {
-        $quote = DB::transaction(function () use ($data, $categoryIds): Quote {
-            $quote = $this->quoteRepository->create($data);
+        $quote = DB::transaction(function () use ($payload): Quote {
+            $quote = $this->quoteRepository->create($payload->toArray());
 
-            $this->quoteRepository->syncCategories($quote, $categoryIds);
+            $this->quoteRepository->syncCategories($quote, $payload->categories);
 
             return $quote;
         });
@@ -35,15 +34,15 @@ final class QuoteService
     }
 
     /**
-     * @param  list<int>|null  $categoryIds  null keeps the existing categories, [] removes them all
+     * Categories are only synced when they were sent: null keeps the existing ones, [] removes them all.
      */
-    public function update(Quote $quote, array $data, ?array $categoryIds = null): Quote
+    public function update(Quote $quote, UpdateQuoteDto $payload): Quote
     {
-        $quote = DB::transaction(function () use ($quote, $data, $categoryIds): Quote {
-            $quote = $this->quoteRepository->update($quote, $data);
+        $quote = DB::transaction(function () use ($quote, $payload): Quote {
+            $quote = $this->quoteRepository->update($quote, $payload->toArray());
 
-            if ($categoryIds !== null) {
-                $this->quoteRepository->syncCategories($quote, $categoryIds);
+            if ($payload->categories !== null) {
+                $this->quoteRepository->syncCategories($quote, $payload->categories);
             }
 
             return $quote;

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Category;
 
+use App\Dtos\Category\StoreCategoryDto;
 use App\Models\Category;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -29,15 +30,10 @@ class StoreCategoryRequest extends FormRequest
     }
 
     /**
-     * Payload for persistence (DB columns only)
-     *
-     * This explicitly controls what goes into the database.
-     * Keeps the service/repository layer clean and predictable.
-     *
-     * @return array<string, mixed>
+     * Validated data for the service layer.
      */
-    public function payload(): array
+    public function payload(): StoreCategoryDto
     {
-        return $this->only('name');
+        return StoreCategoryDto::fromArray($this->validated());
     }
 }

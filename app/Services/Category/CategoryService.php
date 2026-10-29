@@ -2,6 +2,8 @@
 
 namespace App\Services\Category;
 
+use App\Dtos\Category\StoreCategoryDto;
+use App\Dtos\Category\UpdateCategoryDto;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Category;
 use App\Repositories\Category\CategoryRepository;
@@ -18,14 +20,14 @@ final class CategoryService
         return $this->categoryRepository->paginate($perPage);
     }
 
-    public function create(array $data): Category
+    public function create(StoreCategoryDto $payload): Category
     {
-        return $this->categoryRepository->create($data);
+        return $this->categoryRepository->create($payload->toArray());
     }
 
-    public function update(Category $category, array $data): Category
+    public function update(Category $category, UpdateCategoryDto $payload): Category
     {
-        return $this->categoryRepository->update($category, $data);
+        return $this->categoryRepository->update($category, $payload->toArray());
     }
 
     /**
