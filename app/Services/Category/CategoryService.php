@@ -2,6 +2,7 @@
 
 namespace App\Services\Category;
 
+use App\Exceptions\ResourceInUseException;
 use App\Models\Category;
 use App\Repositories\Category\CategoryRepository;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -27,8 +28,15 @@ final class CategoryService
         return $this->categoryRepository->update($category, $data);
     }
 
+    /**
+     * @throws ResourceInUseException
+     */
     public function delete(Category $category): void
     {
+        if ($this->categoryRepository->hasQuotes($category)) {
+            throw ResourceInUseException::stillHas($category, 'quotes');
+        }
+
         $this->categoryRepository->delete($category);
     }
 }

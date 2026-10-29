@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('category_quote', function (Blueprint $table) {
             $table->foreignId('category_id')
                 ->constrained()
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
 
             $table->foreignId('quote_id')
                 ->constrained()

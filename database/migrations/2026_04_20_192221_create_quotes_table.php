@@ -18,7 +18,7 @@ return new class extends Migration
 
             $table->foreignId('author_id')
                 ->constrained('authors')
-                ->cascadeOnDelete();
+                ->restrictOnDelete();
 
             $table->foreignId('validated_by')
                 ->nullable()

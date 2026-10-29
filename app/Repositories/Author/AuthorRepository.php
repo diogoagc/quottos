@@ -29,6 +29,11 @@ final class AuthorRepository
         return $author;
     }
 
+    public function hasQuotes(Author $author): bool
+    {
+        return $author->quotes()->exists();
+    }
+
     public function delete(Author $author): bool
     {
         return $author->delete();

@@ -29,6 +29,11 @@ final class CategoryRepository
         return $category;
     }
 
+    public function hasQuotes(Category $category): bool
+    {
+        return $category->quotes()->exists();
+    }
+
     public function delete(Category $category): bool
     {
         return $category->delete();
