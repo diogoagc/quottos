@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Author\IndexAuthorRequest;
 use App\Http\Requests\Api\V1\Author\StoreAuthorRequest;
 use App\Http\Requests\Api\V1\Author\UpdateAuthorRequest;
 use App\Http\Resources\AuthorResource;
 use App\Models\Author;
 use App\Services\Author\AuthorService;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 final class AuthorController extends Controller
@@ -17,12 +17,10 @@ final class AuthorController extends Controller
         protected AuthorService $authorService
     ) {}
 
-    public function index(Request $request)
+    public function index(IndexAuthorRequest $request)
     {
-        Gate::authorize('viewAny', Author::class);
-
         return AuthorResource::collection(
-            $this->authorService->paginate($request->integer('per_page', 15))
+            $this->authorService->paginate($request->perPage())
         );
     }
 

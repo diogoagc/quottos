@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Quote\IndexQuoteRequest;
 use App\Http\Requests\Api\V1\Quote\StoreQuoteRequest;
 use App\Http\Requests\Api\V1\Quote\UpdateQuoteRequest;
 use App\Http\Resources\QuoteResource;
 use App\Models\Quote;
 use App\Services\Quote\QuoteService;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 final class QuoteController extends Controller
@@ -17,12 +17,10 @@ final class QuoteController extends Controller
         protected QuoteService $quoteService
     ) {}
 
-    public function index(Request $request)
+    public function index(IndexQuoteRequest $request)
     {
-        Gate::authorize('viewAny', Quote::class);
-
         return QuoteResource::collection(
-            $this->quoteService->paginate($request->integer('per_page', 15))
+            $this->quoteService->paginate($request->perPage())
         );
     }
 

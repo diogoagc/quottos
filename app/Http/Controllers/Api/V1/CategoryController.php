@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Category\IndexCategoryRequest;
 use App\Http\Requests\Api\V1\Category\StoreCategoryRequest;
 use App\Http\Requests\Api\V1\Category\UpdateCategoryRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Services\Category\CategoryService;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 final class CategoryController extends Controller
@@ -17,12 +17,10 @@ final class CategoryController extends Controller
         protected CategoryService $categoryService
     ) {}
 
-    public function index(Request $request)
+    public function index(IndexCategoryRequest $request)
     {
-        Gate::authorize('viewAny', Category::class);
-
         return CategoryResource::collection(
-            $this->categoryService->paginate($request->integer('per_page', 15))
+            $this->categoryService->paginate($request->perPage())
         );
     }
 
