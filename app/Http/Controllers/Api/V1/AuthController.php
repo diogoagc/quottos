@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Auth\LoginRequest;
 use App\Http\Requests\Api\V1\Auth\RegisterRequest;
+use App\Http\Resources\UserResource;
+use App\Models\User;
 use App\Services\Auth\AuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,29 +18,26 @@ final class AuthController extends Controller
         protected AuthService $authService
     ) {}
 
-    public function register(RegisterRequest $request): JsonResponse
+    public function register(RegisterRequest $request): UserResource
     {
         $result = $this->authService->register($request->validated());
 
-        return response()->json([
-            'message' => 'User registered successfully.',
-            'user' => $result['user'],
-            'token' => $result['token'],
-        ], 201);
+        return $this->resourceWithToken($result['user'], $result['token']);
     }
 
     /**
      * @throws ValidationException
      */
-    public function login(LoginRequest $request): JsonResponse
+    public function login(LoginRequest $request): UserResource
     {
         $result = $this->authService->login($request->validated());
 
-        return response()->json([
-            'message' => 'Logged in successfully.',
-            'user' => $result['user'],
-            'token' => $result['token'],
-        ]);
+        return $this->resourceWithToken($result['user'], $result['token']);
+    }
+
+    public function me(Request $request): UserResource
+    {
+        return new UserResource($request->user());
     }
 
     public function logout(Request $request): JsonResponse
@@ -47,6 +46,16 @@ final class AuthController extends Controller
 
         return response()->json([
             'message' => 'Logged out successfully.',
+        ]);
+    }
+
+    private function resourceWithToken(User $user, string $token): UserResource
+    {
+        return (new UserResource($user))->additional([
+            'meta' => [
+                'token' => $token,
+                'token_type' => 'Bearer',
+            ],
         ]);
     }
 }
