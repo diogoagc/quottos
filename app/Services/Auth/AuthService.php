@@ -13,19 +13,24 @@ class AuthService
         protected AuthRepository $authRepository
     ) {}
 
+    /**
+     * @param  array{name: string, email: string, password: string}  $data
+     * @return array{user: User, token: string}
+     */
     public function register(array $data): array
     {
         $user = $this->authRepository->register($data);
 
-        $token = $user->createToken('auth_token')->plainTextToken;
-
         return [
             'user' => $user,
-            'token' => $token,
+            'token' => $this->issueToken($user),
         ];
     }
 
     /**
+     * @param  array{email: string, password: string}  $credentials
+     * @return array{user: User, token: string}
+     *
      * @throws ValidationException
      */
     public function login(array $credentials): array
@@ -38,16 +43,22 @@ class AuthService
             ]);
         }
 
-        $token = $user->createToken('auth_token')->plainTextToken;
-
         return [
             'user' => $user,
-            'token' => $token,
+            'token' => $this->issueToken($user),
         ];
     }
 
     public function logout(User $user): void
     {
         $user->currentAccessToken()?->delete();
+    }
+
+    /**
+     * Create a new Sanctum token for the user and return its plain-text value.
+     */
+    private function issueToken(User $user): string
+    {
+        return $user->createToken('auth_token')->plainTextToken;
     }
 }

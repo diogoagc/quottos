@@ -29,6 +29,14 @@ final class CategoryRepository
         return $category;
     }
 
+    /**
+     * Lock the category's row until the transaction ends, so no quote can be attached to it in the meantime.
+     */
+    public function lockForUpdate(Category $category): void
+    {
+        Category::query()->whereKey($category->getKey())->lockForUpdate()->first();
+    }
+
     public function hasQuotes(Category $category): bool
     {
         return $category->quotes()->exists();

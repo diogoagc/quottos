@@ -8,6 +8,7 @@ use App\Exceptions\ResourceInUseException;
 use App\Models\Category;
 use App\Repositories\Category\CategoryRepository;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 final class CategoryService
 {
@@ -31,14 +32,20 @@ final class CategoryService
     }
 
     /**
+     * The row is locked before the check, so a quote tagged in between gets a 409 instead of a foreign key error.
+     *
      * @throws ResourceInUseException
      */
     public function delete(Category $category): void
     {
-        if ($this->categoryRepository->hasQuotes($category)) {
-            throw ResourceInUseException::stillHas($category, 'quotes');
-        }
+        DB::transaction(function () use ($category): void {
+            $this->categoryRepository->lockForUpdate($category);
 
-        $this->categoryRepository->delete($category);
+            if ($this->categoryRepository->hasQuotes($category)) {
+                throw ResourceInUseException::stillHas($category, 'quotes');
+            }
+
+            $this->categoryRepository->delete($category);
+        });
     }
 }

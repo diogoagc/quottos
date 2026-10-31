@@ -29,6 +29,14 @@ final class AuthorRepository
         return $author;
     }
 
+    /**
+     * Lock the author's row until the transaction ends, so no quote can point to it in the meantime.
+     */
+    public function lockForUpdate(Author $author): void
+    {
+        Author::query()->whereKey($author->getKey())->lockForUpdate()->first();
+    }
+
     public function hasQuotes(Author $author): bool
     {
         return $author->quotes()->exists();

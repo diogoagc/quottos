@@ -8,6 +8,7 @@ use App\Exceptions\ResourceInUseException;
 use App\Models\Author;
 use App\Repositories\Author\AuthorRepository;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 final class AuthorService
 {
@@ -31,14 +32,20 @@ final class AuthorService
     }
 
     /**
+     * The row is locked before the check, so a quote created in between gets a 409 instead of a foreign key error.
+     *
      * @throws ResourceInUseException
      */
     public function delete(Author $author): void
     {
-        if ($this->authorRepository->hasQuotes($author)) {
-            throw ResourceInUseException::stillHas($author, 'quotes');
-        }
+        DB::transaction(function () use ($author): void {
+            $this->authorRepository->lockForUpdate($author);
 
-        $this->authorRepository->delete($author);
+            if ($this->authorRepository->hasQuotes($author)) {
+                throw ResourceInUseException::stillHas($author, 'quotes');
+            }
+
+            $this->authorRepository->delete($author);
+        });
     }
 }
