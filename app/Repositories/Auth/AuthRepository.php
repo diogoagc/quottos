@@ -4,7 +4,7 @@ namespace App\Repositories\Auth;
 
 use App\Models\User;
 
-class AuthRepository
+final class AuthRepository
 {
     /**
      * The password is stored as given; the model's `hashed` cast hashes it on save.

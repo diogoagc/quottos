@@ -6,7 +6,7 @@ use App\Models\Quote;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-class IndexQuoteRequest extends FormRequest
+final class IndexQuoteRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.

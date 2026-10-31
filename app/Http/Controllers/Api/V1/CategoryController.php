@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 final class CategoryController extends Controller
 {
     public function __construct(
-        protected CategoryService $categoryService
+        private readonly CategoryService $categoryService
     ) {}
 
     public function index(IndexCategoryRequest $request)

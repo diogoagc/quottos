@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 final class QuoteController extends Controller
 {
     public function __construct(
-        protected QuoteService $quoteService
+        private readonly QuoteService $quoteService
     ) {}
 
     public function index(IndexQuoteRequest $request)

@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 final class CategoryService
 {
     public function __construct(
-        protected CategoryRepository $categoryRepository
+        private readonly CategoryRepository $categoryRepository
     ) {}
 
     public function paginate(int $perPage = 15): LengthAwarePaginator

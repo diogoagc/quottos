@@ -5,7 +5,7 @@ namespace App\Policies;
 use App\Models\Quote;
 use App\Models\User;
 
-class QuotePolicy
+final class QuotePolicy
 {
     /**
      * Perform pre-authorization checks.

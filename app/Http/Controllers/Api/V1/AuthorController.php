@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 final class AuthorController extends Controller
 {
     public function __construct(
-        protected AuthorService $authorService
+        private readonly AuthorService $authorService
     ) {}
 
     public function index(IndexAuthorRequest $request)

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 final class QuoteService
 {
     public function __construct(
-        protected QuoteRepository $quoteRepository
+        private readonly QuoteRepository $quoteRepository
     ) {}
 
     public function paginate(int $perPage = 15): LengthAwarePaginator

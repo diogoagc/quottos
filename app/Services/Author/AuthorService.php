@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 final class AuthorService
 {
     public function __construct(
-        protected AuthorRepository $authorRepository
+        private readonly AuthorRepository $authorRepository
     ) {}
 
     public function paginate(int $perPage = 15): LengthAwarePaginator

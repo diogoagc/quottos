@@ -5,7 +5,7 @@ namespace App\Policies;
 use App\Models\Category;
 use App\Models\User;
 
-class CategoryPolicy
+final class CategoryPolicy
 {
     /**
      * Perform pre-authorization checks.

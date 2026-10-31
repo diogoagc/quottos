@@ -7,10 +7,10 @@ use App\Repositories\Auth\AuthRepository;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
-class AuthService
+final class AuthService
 {
     public function __construct(
-        protected AuthRepository $authRepository
+        private readonly AuthRepository $authRepository
     ) {}
 
     /**

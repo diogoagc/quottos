@@ -5,7 +5,7 @@ namespace App\Policies;
 use App\Models\Author;
 use App\Models\User;
 
-class AuthorPolicy
+final class AuthorPolicy
 {
     /**
      * Perform pre-authorization checks.
