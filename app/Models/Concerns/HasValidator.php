@@ -3,6 +3,8 @@
 namespace App\Models\Concerns;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 trait HasValidator
@@ -82,17 +84,23 @@ trait HasValidator
 
     /**
      * Scope validated records.
+     *
+     * @param  Builder<static>  $query
      */
-    public function scopeValidated($query)
+    #[Scope]
+    protected function validated(Builder $query): void
     {
-        return $query->whereNotNull(static::validatorIdColumn());
+        $query->whereNotNull(static::validatorIdColumn());
     }
 
     /**
      * Scope non-validated records.
+     *
+     * @param  Builder<static>  $query
      */
-    public function scopeNotValidated($query)
+    #[Scope]
+    protected function notValidated(Builder $query): void
     {
-        return $query->whereNull(static::validatorIdColumn());
+        $query->whereNull(static::validatorIdColumn());
     }
 }

@@ -52,7 +52,7 @@ The rest of this document applies these conventions. The numbers in the "Sources
 | Docs | Scramble at `/docs/api`, with Bearer auth documented. | 1, 2, 3 |
 | Tests | One Pest HTTP feature test per endpoint, covering the happy path and 401/403/404/422. | 2, 4 |
 | Quality gate | `composer test` runs Pint → Larastan → Pest. GitHub Actions runs the same steps. | 2 |
-| Models | `Model::shouldBeStrict()` outside production. Use the Laravel 13 model attributes (`#[Fillable]`, `#[Hidden]`). | 2, 4 |
+| Models | `Model::shouldBeStrict()` outside production. Declare `protected $fillable` / `$hidden` as one-per-line arrays, not the `#[Fillable]` / `#[Hidden]` attributes. | 2, 4 |
 
 > **About Service + Repository:** sources 2–4 skip repositories and keep logic in controllers or Actions. Source 5 calls the full layered stack overkill for small apps. You picked Service + Repository, and it is a valid pattern to teach, so this roadmap keeps it. The catch is that each layer needs a real job (Phase 3). Right now the services only forward calls to the repositories.
 
@@ -234,7 +234,7 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
 - [ ] Remove the manual `Hash::make()` from `AuthRepository`, since the `hashed` cast already hashes the password.
 - [ ] Make controllers, requests, services, repositories and policies `final`, with `private readonly` promoted properties. Update `stubs/service.stub` and `stubs/repository.stub` so generated classes follow the same style.
 - [ ] Give controllers explicit return types (`AnonymousResourceCollection`, `AuthorResource`, `Response`).
-- [ ] Use one model style everywhere: `#[Fillable]` / `#[Hidden]` like `User`. Turn the `HasValidator` scopes into `#[Scope]` methods with a typed `Builder`.
+- [ ] Use one model style everywhere: `protected $fillable` / `$hidden` arrays, so `User` drops its `#[Fillable]` / `#[Hidden]` attributes. Turn the `HasValidator` scopes into `#[Scope]` methods with a typed `Builder`.
 - [ ] In `AppServiceProvider::boot()`, add `Model::shouldBeStrict(! $this->app->isProduction())`, `Password::defaults(...)` and `DB::prohibitDestructiveCommands($this->app->isProduction())`.
 
 ### Phase 4: Features
