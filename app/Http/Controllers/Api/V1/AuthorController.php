@@ -9,6 +9,8 @@ use App\Http\Requests\Api\V1\Author\UpdateAuthorRequest;
 use App\Http\Resources\AuthorResource;
 use App\Models\Author;
 use App\Services\Author\AuthorService;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
 final class AuthorController extends Controller
@@ -17,35 +19,35 @@ final class AuthorController extends Controller
         private readonly AuthorService $authorService
     ) {}
 
-    public function index(IndexAuthorRequest $request)
+    public function index(IndexAuthorRequest $request): AnonymousResourceCollection
     {
         return AuthorResource::collection(
             $this->authorService->paginate($request->perPage())
         );
     }
 
-    public function store(StoreAuthorRequest $request)
+    public function store(StoreAuthorRequest $request): AuthorResource
     {
         $author = $this->authorService->create($request->payload());
 
         return new AuthorResource($author);
     }
 
-    public function show(Author $author)
+    public function show(Author $author): AuthorResource
     {
         Gate::authorize('view', $author);
 
         return new AuthorResource($author);
     }
 
-    public function update(UpdateAuthorRequest $request, Author $author)
+    public function update(UpdateAuthorRequest $request, Author $author): AuthorResource
     {
         $author = $this->authorService->update($author, $request->payload());
 
         return new AuthorResource($author);
     }
 
-    public function destroy(Author $author)
+    public function destroy(Author $author): Response
     {
         Gate::authorize('delete', $author);
 
