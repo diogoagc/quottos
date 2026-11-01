@@ -1,0 +1,90 @@
+<?php
+
+use App\Models\User;
+
+it('creates a user and returns it with a bearer token', function () {
+    $response = $this->postJson(route('auth.register'), [
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+        'password' => 'secret',
+        'password_confirmation' => 'secret',
+    ]);
+
+    $response->assertCreated()
+        ->assertJsonPath('data.attributes.email', 'jane@example.com')
+        ->assertJsonPath('meta.token_type', 'Bearer');
+    expect($response->json('meta.token'))->toBeString()->not->toBeEmpty();
+    $this->assertDatabaseHas('users', ['name' => 'Jane Doe', 'email' => 'jane@example.com']);
+});
+
+it('stores the email in lowercase', function () {
+    $response = $this->postJson(route('auth.register'), [
+        'name' => 'Jane Doe',
+        'email' => 'Jane@Example.com',
+        'password' => 'secret',
+        'password_confirmation' => 'secret',
+    ]);
+
+    $response->assertCreated();
+    $this->assertDatabaseHas('users', ['email' => 'jane@example.com']);
+});
+
+it('does not let a user register as an admin', function () {
+    $response = $this->postJson(route('auth.register'), [
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+        'password' => 'secret',
+        'password_confirmation' => 'secret',
+        'is_admin' => true,
+    ]);
+
+    $response->assertCreated()->assertJsonPath('data.attributes.is_admin', false);
+    expect(User::query()->sole()->isAdmin())->toBeFalse();
+});
+
+it('returns 422 when the name, email and password are missing', function () {
+    $response = $this->postJson(route('auth.register'), []);
+
+    $response->assertUnprocessable()->assertJsonValidationErrors([
+        'name' => 'The name field is required.',
+        'email' => 'The email field is required.',
+        'password' => 'The password field is required.',
+    ]);
+});
+
+it('returns 422 when the email is already taken, whatever its case', function () {
+    User::factory()->create(['email' => 'jane@example.com']);
+
+    $response = $this->postJson(route('auth.register'), [
+        'name' => 'Jane Doe',
+        'email' => 'JANE@example.com',
+        'password' => 'secret',
+        'password_confirmation' => 'secret',
+    ]);
+
+    $response->assertUnprocessable()
+        ->assertJsonValidationErrors(['email' => 'The email has already been taken.']);
+});
+
+it('returns 422 when the password confirmation does not match', function () {
+    $response = $this->postJson(route('auth.register'), [
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+        'password' => 'secret',
+        'password_confirmation' => 'different',
+    ]);
+
+    $response->assertUnprocessable()
+        ->assertJsonValidationErrors(['password' => 'The password field confirmation does not match.']);
+    $this->assertDatabaseEmpty('users');
+});
+
+it('returns 429 after 5 attempts in a minute', function () {
+    for ($attempt = 1; $attempt <= 5; $attempt++) {
+        $this->postJson(route('auth.register'), []);
+    }
+
+    $response = $this->postJson(route('auth.register'), []);
+
+    $response->assertTooManyRequests();
+});
