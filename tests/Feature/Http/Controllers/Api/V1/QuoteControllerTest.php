@@ -1,0 +1,408 @@
+<?php
+
+use App\Models\Author;
+use App\Models\Category;
+use App\Models\Quote;
+use Illuminate\Support\Facades\DB;
+
+describe('index', function () {
+    it('returns 401 when no token is provided', function () {
+        $response = $this->getJson(route('quotes.index'));
+
+        $response->assertUnauthorized();
+    });
+
+    it('paginates the quotes', function () {
+        actingAsUser();
+        Quote::factory()->count(3)->create();
+
+        $response = $this->getJson(route('quotes.index', ['per_page' => 2]));
+
+        $response->assertOk()->assertJsonCount(2, 'data');
+    });
+
+    it('returns 422 when more than 100 quotes per page are requested', function () {
+        actingAsUser();
+
+        $response = $this->getJson(route('quotes.index', ['per_page' => 101]));
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['per_page' => 'The per page field must not be greater than 100.']);
+    });
+
+    it('filters quotes by author', function () {
+        actingAsUser();
+        $author = Author::factory()->create();
+        $quote = Quote::factory()->for($author)->create();
+        Quote::factory()->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['author' => $author->id]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
+    });
+
+    it('filters quotes by category', function () {
+        actingAsUser();
+        $category = Category::factory()->create();
+        $quote = Quote::factory()->hasAttached($category)->create();
+        Quote::factory()->hasAttached(Category::factory())->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['category' => $category->id]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
+    });
+
+    it('returns only the quotes the user created when mine is 1', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create();
+        Quote::factory()->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['mine' => 1]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
+    });
+
+    it('returns every quote when mine is 0', function () {
+        $user = actingAsUser();
+        Quote::factory()->for($user, 'creator')->create();
+        Quote::factory()->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['mine' => 0]]));
+
+        $response->assertOk()->assertJsonCount(2, 'data');
+    });
+
+    it('returns only validated quotes when validated is 1', function () {
+        actingAsUser();
+        $quote = Quote::factory()->validated()->create();
+        Quote::factory()->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['validated' => 1]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
+    });
+
+    it('returns only quotes that are not validated when validated is 0', function () {
+        actingAsUser();
+        Quote::factory()->validated()->create();
+        $quote = Quote::factory()->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['validated' => 0]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
+    });
+
+    it('searches the content case-insensitively without splitting the term on commas', function () {
+        actingAsUser();
+        $quote = Quote::factory()->create(['content' => 'To be, or not to be.']);
+        Quote::factory()->create(['content' => 'Let it be.']);
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['search' => 'BE, OR']]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
+    });
+
+    it('sorts quotes by newest first by default', function () {
+        actingAsUser();
+        $newer = Quote::factory()->create(['created_at' => now()]);
+        $older = Quote::factory()->create(['created_at' => now()->subDay()]);
+
+        $response = $this->getJson(route('quotes.index'));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $newer->id, (string) $older->id]);
+    });
+
+    it('sorts quotes by content', function () {
+        actingAsUser();
+        $alpha = Quote::factory()->create(['content' => 'Alpha']);
+        $beta = Quote::factory()->create(['content' => 'Beta']);
+
+        $response = $this->getJson(route('quotes.index', ['sort' => 'content']));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $alpha->id, (string) $beta->id]);
+    });
+
+    it('eager loads the requested includes instead of querying once per quote', function () {
+        actingAsUser();
+        Quote::factory()->count(3)->hasAttached(Category::factory())->create();
+        DB::enableQueryLog();
+
+        $response = $this->getJson(route('quotes.index', ['include' => 'author,categories,creator']));
+
+        $response->assertOk()->assertJsonCount(6, 'included');
+        expect(DB::getQueryLog())->toHaveCount(5);
+    });
+
+    it('applies sparse fieldsets to an included relationship', function () {
+        actingAsUser();
+        $author = Author::factory()->create();
+        Quote::factory()->for($author)->create();
+
+        $response = $this->getJson(route('quotes.index', ['include' => 'author', 'fields' => ['authors' => 'name']]));
+
+        $response->assertOk()->assertJsonPath('included.0.attributes', ['name' => $author->name]);
+    });
+
+    it('keeps the query string in the pagination links', function () {
+        actingAsUser();
+        $author = Author::factory()->create();
+        Quote::factory()->count(2)->for($author)->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['author' => $author->id], 'per_page' => 1]));
+
+        $response->assertOk();
+        expect($response->json('links.next'))->toContain('filter%5Bauthor%5D='.$author->id);
+    });
+
+    it('returns 400 when the query asks for something that is not allowed', function (array $query) {
+        actingAsUser();
+
+        $response = $this->getJson(route('quotes.index', $query));
+
+        $response->assertBadRequest();
+    })->with([
+        'unknown filter' => [['filter' => ['content' => 'be']]],
+        'unknown sort' => [['sort' => 'author_id']],
+        'unknown include' => [['include' => 'validator']],
+    ]);
+
+    it('returns 422 when a query value is invalid', function (array $query, string $field, string $message) {
+        actingAsUser();
+
+        $response = $this->getJson(route('quotes.index', $query));
+
+        $response->assertUnprocessable()->assertJsonValidationErrors([$field => $message]);
+    })->with([
+        'author that is not an integer' => [['filter' => ['author' => 'abc']], 'filter.author', 'The filter.author field must be an integer.'],
+        'category that is not an integer' => [['filter' => ['category' => 'abc']], 'filter.category', 'The filter.category field must be an integer.'],
+        'mine that is not a boolean' => [['filter' => ['mine' => 'maybe']], 'filter.mine', 'The selected filter.mine is invalid.'],
+        'validated that is not a boolean' => [['filter' => ['validated' => 'maybe']], 'filter.validated', 'The selected filter.validated is invalid.'],
+        'search longer than 255 characters' => [['filter' => ['search' => str_repeat('a', 256)]], 'filter.search', 'The filter.search field must not be greater than 255 characters.'],
+        'sort that is not a string' => [['sort' => ['content']], 'sort', 'The sort field must be a string.'],
+    ]);
+});
+
+describe('show', function () {
+    it('returns 401 when no token is provided', function () {
+        $quote = Quote::factory()->create();
+
+        $response = $this->getJson(route('quotes.show', $quote));
+
+        $response->assertUnauthorized();
+    });
+
+    it('returns a quote created by another user', function () {
+        actingAsUser();
+        $quote = Quote::factory()->create(['content' => 'To be, or not to be.']);
+
+        $response = $this->getJson(route('quotes.show', $quote));
+
+        $response->assertOk()
+            ->assertJsonPath('data.id', (string) $quote->id)
+            ->assertJsonPath('data.attributes', ['content' => 'To be, or not to be.']);
+    });
+
+    it('includes the author when it is requested', function () {
+        actingAsUser();
+        $author = Author::factory()->create();
+        $quote = Quote::factory()->for($author)->create();
+
+        $response = $this->getJson(route('quotes.show', [$quote, 'include' => 'author']));
+
+        $response->assertOk()->assertJsonPath('included.0.id', (string) $author->id);
+    });
+
+    it('returns 404 when the quote does not exist', function () {
+        actingAsUser();
+
+        $response = $this->getJson(route('quotes.show', 999));
+
+        $response->assertNotFound();
+    });
+});
+
+describe('store', function () {
+    it('returns 401 when no token is provided', function () {
+        $author = Author::factory()->create();
+
+        $response = $this->postJson(route('quotes.store'), ['content' => 'To be.', 'author_id' => $author->id]);
+
+        $response->assertUnauthorized();
+        $this->assertDatabaseEmpty('quotes');
+    });
+
+    it('creates a quote with its categories, owned by the user', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->create();
+        $category = Category::factory()->create();
+
+        $response = $this->postJson(route('quotes.store'), [
+            'content' => 'To be, or not to be.',
+            'author_id' => $author->id,
+            'categories' => [$category->id],
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.attributes.content', 'To be, or not to be.');
+        $this->assertDatabaseHas('quotes', [
+            'content' => 'To be, or not to be.',
+            'author_id' => $author->id,
+            'created_by' => $user->id,
+        ]);
+        $this->assertDatabaseHas('category_quote', ['category_id' => $category->id]);
+    });
+
+    it('returns 422 when the content and author are missing', function () {
+        actingAsUser();
+
+        $response = $this->postJson(route('quotes.store'), []);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors([
+            'content' => 'The content field is required.',
+            'author_id' => 'The author id field is required.',
+        ]);
+    });
+
+    it('returns 422 when the author does not exist', function () {
+        actingAsUser();
+
+        $response = $this->postJson(route('quotes.store'), ['content' => 'To be.', 'author_id' => 999]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+        $this->assertDatabaseEmpty('quotes');
+    });
+
+    it('returns 422 when a category does not exist', function () {
+        actingAsUser();
+        $author = Author::factory()->create();
+
+        $response = $this->postJson(route('quotes.store'), [
+            'content' => 'To be.',
+            'author_id' => $author->id,
+            'categories' => [999],
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
+        $this->assertDatabaseEmpty('quotes');
+    });
+});
+
+describe('update', function () {
+    it('returns 401 when no token is provided', function () {
+        $quote = Quote::factory()->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['content' => 'To be.']);
+
+        $response->assertUnauthorized();
+    });
+
+    it('updates a quote the user owns', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create(['content' => 'To be, or not to bee.']);
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['content' => 'To be, or not to be.']);
+
+        $response->assertOk()->assertJsonPath('data.attributes.content', 'To be, or not to be.');
+        expect($quote->fresh()->content)->toBe('To be, or not to be.');
+    });
+
+    it('keeps the categories when they are not sent', function () {
+        $user = actingAsUser();
+        $category = Category::factory()->create();
+        $quote = Quote::factory()->for($user, 'creator')->hasAttached($category)->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['content' => 'To be.']);
+
+        $response->assertOk();
+        expect($quote->categories()->pluck('categories.id')->all())->toBe([$category->id]);
+    });
+
+    it('removes every category when an empty list is sent', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->hasAttached(Category::factory())->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['categories' => []]);
+
+        $response->assertOk();
+        expect($quote->categories()->exists())->toBeFalse();
+    });
+
+    it('replaces the categories with the ones sent', function () {
+        $user = actingAsUser();
+        $newCategory = Category::factory()->create();
+        $quote = Quote::factory()->for($user, 'creator')->hasAttached(Category::factory())->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['categories' => [$newCategory->id]]);
+
+        $response->assertOk();
+        expect($quote->categories()->pluck('categories.id')->all())->toBe([$newCategory->id]);
+    });
+
+    it('returns 403 when the user does not own the quote', function () {
+        actingAsUser();
+        $quote = Quote::factory()->create(['content' => 'To be, or not to be.']);
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['content' => 'Something else.']);
+
+        $response->assertForbidden();
+        expect($quote->fresh()->content)->toBe('To be, or not to be.');
+    });
+
+    it('returns 404 when the quote does not exist', function () {
+        actingAsUser();
+
+        $response = $this->patchJson(route('quotes.update', 999), ['content' => 'To be.']);
+
+        $response->assertNotFound();
+    });
+
+    it('returns 422 when the author does not exist', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => 999]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+    });
+});
+
+describe('destroy', function () {
+    it('returns 401 when no token is provided', function () {
+        $quote = Quote::factory()->create();
+
+        $response = $this->deleteJson(route('quotes.destroy', $quote));
+
+        $response->assertUnauthorized();
+        $this->assertModelExists($quote);
+    });
+
+    it('deletes a quote the user owns', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create();
+
+        $response = $this->deleteJson(route('quotes.destroy', $quote));
+
+        $response->assertNoContent();
+        $this->assertModelMissing($quote);
+    });
+
+    it('returns 403 when the user does not own the quote', function () {
+        actingAsUser();
+        $quote = Quote::factory()->create();
+
+        $response = $this->deleteJson(route('quotes.destroy', $quote));
+
+        $response->assertForbidden();
+        $this->assertModelExists($quote);
+    });
+
+    it('returns 404 when the quote does not exist', function () {
+        actingAsUser();
+
+        $response = $this->deleteJson(route('quotes.destroy', 999));
+
+        $response->assertNotFound();
+    });
+});

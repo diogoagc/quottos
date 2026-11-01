@@ -1,0 +1,60 @@
+<?php
+
+use App\Models\Author;
+use App\Models\Quote;
+use Illuminate\Database\Eloquent\MassAssignmentException;
+use Illuminate\Database\LazyLoadingViolationException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rules\Password;
+
+describe('rate limiting', function () {
+    it('returns 429 after 60 API requests in a minute', function () {
+        actingAsUser();
+
+        for ($request = 1; $request <= 60; $request++) {
+            $this->getJson(route('authors.index'));
+        }
+
+        $response = $this->getJson(route('authors.index'));
+
+        $response->assertTooManyRequests();
+    });
+});
+
+describe('password defaults', function () {
+    it('accepts a short password outside production', function () {
+        $validator = Validator::make(['password' => 'ab'], ['password' => Password::defaults()]);
+
+        expect($validator->passes())->toBeTrue();
+    });
+
+    it('requires 12 characters with mixed case, numbers and symbols in production', function () {
+        Http::preventStrayRequests();
+        $this->app->detectEnvironment(fn (): string => 'production');
+
+        $validator = Validator::make(['password' => 'password'], ['password' => Password::defaults()]);
+
+        expect($validator->errors()->get('password'))->toBe([
+            'The password field must be at least 12 characters.',
+            'The password field must contain at least one uppercase and one lowercase letter.',
+            'The password field must contain at least one symbol.',
+            'The password field must contain at least one number.',
+        ]);
+    });
+});
+
+describe('strict models', function () {
+    it('throws when a relationship is lazy loaded', function () {
+        Quote::factory()->count(2)->create();
+
+        $quote = Quote::query()->get()->first();
+
+        expect(fn () => $quote->author)->toThrow(LazyLoadingViolationException::class);
+    });
+
+    it('throws when an attribute that is not fillable is mass assigned', function () {
+        expect(fn () => new Author(['name' => 'Albert Einstein', 'created_by' => 1]))
+            ->toThrow(MassAssignmentException::class);
+    });
+});
