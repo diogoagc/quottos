@@ -6,6 +6,7 @@ use App\Dtos\Category\StoreCategoryDto;
 use App\Dtos\Category\UpdateCategoryDto;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Category;
+use App\Models\User;
 use App\Repositories\Category\CategoryRepository;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -16,9 +17,14 @@ final class CategoryService
         private readonly CategoryRepository $categoryRepository
     ) {}
 
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    /**
+     * Categories are private: users list only their own, while admins list everyone's.
+     *
+     * @return LengthAwarePaginator<int, Category>
+     */
+    public function paginate(User $user, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->categoryRepository->paginate($perPage);
+        return $this->categoryRepository->paginate($perPage, ownedBy: $user->isAdmin() ? null : $user);
     }
 
     public function create(StoreCategoryDto $payload): Category

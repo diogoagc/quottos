@@ -11,11 +11,30 @@ describe('index', function () {
         $response->assertUnauthorized();
     });
 
-    it('paginates the categories', function () {
-        actingAsUser();
-        Category::factory()->count(3)->create();
+    it('paginates the user\'s categories', function () {
+        $user = actingAsUser();
+        Category::factory()->count(3)->for($user, 'creator')->create();
 
         $response = $this->getJson(route('categories.index', ['per_page' => 2]));
+
+        $response->assertOk()->assertJsonCount(2, 'data');
+    });
+
+    it('does not list the categories of other users', function () {
+        $user = actingAsUser();
+        $category = Category::factory()->for($user, 'creator')->create();
+        Category::factory()->create();
+
+        $response = $this->getJson(route('categories.index'));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $category->id]);
+    });
+
+    it('lists every category for an admin', function () {
+        actingAsAdmin();
+        Category::factory()->count(2)->create();
+
+        $response = $this->getJson(route('categories.index'));
 
         $response->assertOk()->assertJsonCount(2, 'data');
     });
@@ -30,18 +49,18 @@ describe('index', function () {
     });
 
     it('filters categories by name case-insensitively without splitting the term on commas', function () {
-        actingAsUser();
-        $category = Category::factory()->create(['name' => 'Love, Loss']);
-        Category::factory()->create(['name' => 'Self-love']);
+        $user = actingAsUser();
+        $category = Category::factory()->for($user, 'creator')->create(['name' => 'Love, Loss']);
+        Category::factory()->for($user, 'creator')->create(['name' => 'Self-love']);
 
         $response = $this->getJson(route('categories.index', ['filter' => ['name' => 'LOVE, LOSS']]));
 
         $response->assertOk()->assertJsonPath('data.*.id', [(string) $category->id]);
     });
 
-    it('returns only the categories the user created when mine is 1', function () {
-        $user = actingAsUser();
-        $category = Category::factory()->for($user, 'creator')->create();
+    it('returns only the admin\'s own categories when mine is 1', function () {
+        $admin = actingAsAdmin();
+        $category = Category::factory()->for($admin, 'creator')->create();
         Category::factory()->create();
 
         $response = $this->getJson(route('categories.index', ['filter' => ['mine' => 1]]));
@@ -49,9 +68,9 @@ describe('index', function () {
         $response->assertOk()->assertJsonPath('data.*.id', [(string) $category->id]);
     });
 
-    it('returns every category when mine is 0', function () {
-        $user = actingAsUser();
-        Category::factory()->for($user, 'creator')->create();
+    it('returns every category to an admin when mine is 0', function () {
+        $admin = actingAsAdmin();
+        Category::factory()->for($admin, 'creator')->create();
         Category::factory()->create();
 
         $response = $this->getJson(route('categories.index', ['filter' => ['mine' => 0]]));
@@ -60,9 +79,9 @@ describe('index', function () {
     });
 
     it('returns only validated categories when validated is 1', function () {
-        actingAsUser();
-        $category = Category::factory()->validated()->create();
-        Category::factory()->create();
+        $user = actingAsUser();
+        $category = Category::factory()->for($user, 'creator')->validated()->create();
+        Category::factory()->for($user, 'creator')->create();
 
         $response = $this->getJson(route('categories.index', ['filter' => ['validated' => 1]]));
 
@@ -70,9 +89,9 @@ describe('index', function () {
     });
 
     it('returns only categories that are not validated when validated is 0', function () {
-        actingAsUser();
-        Category::factory()->validated()->create();
-        $category = Category::factory()->create();
+        $user = actingAsUser();
+        Category::factory()->for($user, 'creator')->validated()->create();
+        $category = Category::factory()->for($user, 'creator')->create();
 
         $response = $this->getJson(route('categories.index', ['filter' => ['validated' => 0]]));
 
@@ -80,9 +99,9 @@ describe('index', function () {
     });
 
     it('sorts categories by newest first by default', function () {
-        actingAsUser();
-        $newer = Category::factory()->create(['created_at' => now()]);
-        $older = Category::factory()->create(['created_at' => now()->subDay()]);
+        $user = actingAsUser();
+        $newer = Category::factory()->for($user, 'creator')->create(['created_at' => now()]);
+        $older = Category::factory()->for($user, 'creator')->create(['created_at' => now()->subDay()]);
 
         $response = $this->getJson(route('categories.index'));
 
@@ -90,9 +109,9 @@ describe('index', function () {
     });
 
     it('sorts categories by name', function () {
-        actingAsUser();
-        $alpha = Category::factory()->create(['name' => 'Alpha']);
-        $beta = Category::factory()->create(['name' => 'Beta']);
+        $user = actingAsUser();
+        $alpha = Category::factory()->for($user, 'creator')->create(['name' => 'Alpha']);
+        $beta = Category::factory()->for($user, 'creator')->create(['name' => 'Beta']);
 
         $response = $this->getJson(route('categories.index', ['sort' => 'name']));
 
@@ -100,8 +119,8 @@ describe('index', function () {
     });
 
     it('eager loads the requested includes instead of querying once per category', function () {
-        actingAsUser();
-        Category::factory()->count(3)->hasAttached(Quote::factory())->create();
+        $user = actingAsUser();
+        Category::factory()->count(3)->for($user, 'creator')->hasAttached(Quote::factory()->for($user, 'creator'))->create();
         DB::enableQueryLog();
 
         $response = $this->getJson(route('categories.index', ['include' => 'quotes,creator']));
@@ -145,15 +164,33 @@ describe('show', function () {
         $response->assertUnauthorized();
     });
 
-    it('returns a category created by another user', function () {
-        actingAsUser();
-        $category = Category::factory()->create(['name' => 'Science Fiction']);
+    it('returns a category the user owns', function () {
+        $user = actingAsUser();
+        $category = Category::factory()->for($user, 'creator')->create(['name' => 'Science Fiction']);
 
         $response = $this->getJson(route('categories.show', $category));
 
         $response->assertOk()
             ->assertJsonPath('data.id', (string) $category->id)
             ->assertJsonPath('data.attributes', ['name' => 'Science Fiction', 'slug' => 'science-fiction']);
+    });
+
+    it('returns 404 when the category belongs to another user', function () {
+        actingAsUser();
+        $category = Category::factory()->create();
+
+        $response = $this->getJson(route('categories.show', $category));
+
+        $response->assertNotFound();
+    });
+
+    it('lets an admin view the category of another user', function () {
+        actingAsAdmin();
+        $category = Category::factory()->create();
+
+        $response = $this->getJson(route('categories.show', $category));
+
+        $response->assertOk()->assertJsonPath('data.id', (string) $category->id);
     });
 
     it('returns 404 when the category does not exist', function () {
@@ -179,6 +216,31 @@ describe('store', function () {
         $response = $this->postJson(route('categories.store'), ['name' => 'Science Fiction']);
 
         $response->assertCreated()->assertJsonPath('data.attributes.name', 'Science Fiction');
+        $this->assertDatabaseHas('categories', [
+            'name' => 'Science Fiction',
+            'slug' => 'science-fiction',
+            'created_by' => $user->id,
+        ]);
+    });
+
+    it('returns 422 when the user already has a category with that name, whatever its case', function () {
+        $user = actingAsUser();
+        Category::factory()->for($user, 'creator')->create(['name' => 'Science Fiction']);
+
+        $response = $this->postJson(route('categories.store'), ['name' => 'SCIENCE fiction']);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
+        $this->assertDatabaseCount('categories', 1);
+    });
+
+    it('lets two users have a category with the same name', function () {
+        $user = actingAsUser();
+        Category::factory()->create(['name' => 'Science Fiction']);
+
+        $response = $this->postJson(route('categories.store'), ['name' => 'Science Fiction']);
+
+        $response->assertCreated();
         $this->assertDatabaseHas('categories', [
             'name' => 'Science Fiction',
             'slug' => 'science-fiction',
@@ -219,14 +281,57 @@ describe('update', function () {
         expect($category->fresh()->name)->toBe('Science Fiction');
     });
 
-    it('returns 403 when the user does not own the category', function () {
+    it('lets the owner change only the case of the name', function () {
+        $user = actingAsUser();
+        $category = Category::factory()->for($user, 'creator')->create(['name' => 'science fiction']);
+
+        $response = $this->patchJson(route('categories.update', $category), ['name' => 'Science Fiction']);
+
+        $response->assertOk();
+        expect($category->fresh()->name)->toBe('Science Fiction');
+    });
+
+    it('returns 422 when the owner already has another category with that name, whatever its case', function () {
+        $user = actingAsUser();
+        Category::factory()->for($user, 'creator')->create(['name' => 'Science Fiction']);
+        $category = Category::factory()->for($user, 'creator')->create(['name' => 'Fantasy']);
+
+        $response = $this->patchJson(route('categories.update', $category), ['name' => 'SCIENCE fiction']);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
+        expect($category->fresh()->name)->toBe('Fantasy');
+    });
+
+    it('returns 404 when the category belongs to another user', function () {
         actingAsUser();
         $category = Category::factory()->create(['name' => 'Science Fiction']);
 
         $response = $this->patchJson(route('categories.update', $category), ['name' => 'Fantasy']);
 
-        $response->assertForbidden();
+        $response->assertNotFound();
         expect($category->fresh()->name)->toBe('Science Fiction');
+    });
+
+    it('lets an admin rename the category of another user', function () {
+        actingAsAdmin();
+        $category = Category::factory()->create(['name' => 'Sience Fiction']);
+
+        $response = $this->patchJson(route('categories.update', $category), ['name' => 'Science Fiction']);
+
+        $response->assertOk();
+        expect($category->fresh()->name)->toBe('Science Fiction');
+    });
+
+    it('checks the name against the owner\'s categories when an admin renames it', function () {
+        actingAsAdmin();
+        $category = Category::factory()->create(['name' => 'Fantasy']);
+        Category::factory()->for($category->creator, 'creator')->create(['name' => 'Science Fiction']);
+
+        $response = $this->patchJson(route('categories.update', $category), ['name' => 'Science Fiction']);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
     });
 
     it('returns 404 when the category does not exist', function () {
@@ -268,13 +373,13 @@ describe('destroy', function () {
         $this->assertModelMissing($category);
     });
 
-    it('returns 403 when the user does not own the category', function () {
+    it('returns 404 when the category belongs to another user', function () {
         actingAsUser();
         $category = Category::factory()->create();
 
         $response = $this->deleteJson(route('categories.destroy', $category));
 
-        $response->assertForbidden();
+        $response->assertNotFound();
         $this->assertModelExists($category);
     });
 
@@ -288,7 +393,7 @@ describe('destroy', function () {
 
     it('returns 409 when the category still has quotes', function () {
         $user = actingAsUser();
-        $category = Category::factory()->for($user, 'creator')->hasAttached(Quote::factory())->create();
+        $category = Category::factory()->for($user, 'creator')->hasAttached(Quote::factory()->for($user, 'creator'))->create();
 
         $response = $this->deleteJson(route('categories.destroy', $category));
 

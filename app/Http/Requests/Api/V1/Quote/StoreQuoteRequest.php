@@ -6,6 +6,7 @@ use App\Dtos\Quote\StoreQuoteDto;
 use App\Models\Quote;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class StoreQuoteRequest extends FormRequest
 {
@@ -20,6 +21,8 @@ final class StoreQuoteRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
+     * The author and categories must belong to the user creating the quote.
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
@@ -29,12 +32,12 @@ final class StoreQuoteRequest extends FormRequest
             'author_id' => [
                 'required',
                 'integer',
-                'exists:authors,id',
+                Rule::exists('authors', 'id')->where('created_by', $this->user()->id),
             ],
             'categories' => ['nullable', 'array'],
             'categories.*' => [
                 'integer',
-                'exists:categories,id',
+                Rule::exists('categories', 'id')->where('created_by', $this->user()->id),
             ],
         ];
     }

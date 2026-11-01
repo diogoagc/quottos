@@ -2,29 +2,31 @@
 
 use App\Models\Category;
 use App\Models\User;
+use Illuminate\Support\Facades\Gate;
 
-it('lets any user list, view and create categories', function () {
+it('lets any user list and create categories', function () {
     $user = User::factory()->create();
-    $category = Category::factory()->create();
 
     expect($user->can('viewAny', Category::class))->toBeTrue();
-    expect($user->can('view', $category))->toBeTrue();
     expect($user->can('create', Category::class))->toBeTrue();
 });
 
-it('lets the owner update and delete their category', function (string $ability) {
+it('lets the owner view, update and delete their category', function (string $ability) {
     $owner = User::factory()->create();
     $category = Category::factory()->for($owner, 'creator')->create();
 
     expect($owner->can($ability, $category))->toBeTrue();
-})->with(['update', 'delete']);
+})->with(['view', 'update', 'delete']);
 
-it('forbids other users from updating and deleting a category', function (string $ability) {
+it('hides a category from other users as not found', function (string $ability) {
     $user = User::factory()->create();
     $category = Category::factory()->create();
 
-    expect($user->can($ability, $category))->toBeFalse();
-})->with(['update', 'delete']);
+    $response = Gate::forUser($user)->inspect($ability, $category);
+
+    expect($response->denied())->toBeTrue();
+    expect($response->status())->toBe(404);
+})->with(['view', 'update', 'delete']);
 
 it('forbids the owner from restoring and force deleting their category', function (string $ability) {
     $owner = User::factory()->create();

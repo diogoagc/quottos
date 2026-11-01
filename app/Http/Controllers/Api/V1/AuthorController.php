@@ -22,7 +22,7 @@ final class AuthorController extends Controller
     public function index(IndexAuthorRequest $request): AnonymousResourceCollection
     {
         return AuthorResource::collection(
-            $this->authorService->paginate($request->perPage())
+            $this->authorService->paginate($request->user(), $request->perPage())
         );
     }
 

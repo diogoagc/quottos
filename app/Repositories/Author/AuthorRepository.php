@@ -3,6 +3,7 @@
 namespace App\Repositories\Author;
 
 use App\Models\Author;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Spatie\QueryBuilder\AllowedFilter;
@@ -14,15 +15,21 @@ final class AuthorRepository
     /**
      * Paginate authors using the request's `filter`, `sort` and `include` query parameters.
      *
+     * - Scope: only the authors of `$ownedBy`, or every author when it's null.
      * - Filters: `name` (partial match, commas included), `mine` and `validated` (0/1).
      * - Sorts: `created_at` and `name`. Newest first by default.
      * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one author at a time.
      *
      * @return LengthAwarePaginator<int, Author>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(int $perPage = 15, ?User $ownedBy = null): LengthAwarePaginator
     {
-        return QueryBuilder::for(Author::class)
+        $authors = Author::query()->when(
+            $ownedBy,
+            fn (Builder $query, User $owner): Builder => $query->ownedBy($owner),
+        );
+
+        return QueryBuilder::for($authors)
             ->allowedFilters(
                 AllowedFilter::partial('name')->delimiter(''),
                 AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(

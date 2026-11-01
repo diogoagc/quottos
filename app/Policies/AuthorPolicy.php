@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Author;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 final class AuthorPolicy
 {
@@ -26,9 +27,9 @@ final class AuthorPolicy
     /**
      * Determine whether the user can view the model.
      */
-    public function view(User $user, Author $author): bool
+    public function view(User $user, Author $author): Response
     {
-        return true;
+        return $this->ownerOnly($user, $author);
     }
 
     /**
@@ -42,17 +43,17 @@ final class AuthorPolicy
     /**
      * Determine whether the user can update the model.
      */
-    public function update(User $user, Author $author): bool
+    public function update(User $user, Author $author): Response
     {
-        return $author->isOwnedBy($user);
+        return $this->ownerOnly($user, $author);
     }
 
     /**
      * Determine whether the user can delete the model.
      */
-    public function delete(User $user, Author $author): bool
+    public function delete(User $user, Author $author): Response
     {
-        return $author->isOwnedBy($user);
+        return $this->ownerOnly($user, $author);
     }
 
     /**
@@ -69,5 +70,13 @@ final class AuthorPolicy
     public function forceDelete(User $user, Author $author): bool
     {
         return false;
+    }
+
+    /**
+     * Authors are private: anyone but the owner gets a 404, so they can't learn the author exists.
+     */
+    private function ownerOnly(User $user, Author $author): Response
+    {
+        return $author->isOwnedBy($user) ? Response::allow() : Response::denyAsNotFound();
     }
 }

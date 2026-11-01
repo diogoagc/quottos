@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Author;
+use App\Models\User;
 
 it('generates the slug from the name', function () {
     $author = Author::factory()->create(['name' => 'Albert Einstein']);
@@ -8,12 +9,21 @@ it('generates the slug from the name', function () {
     expect($author->slug)->toBe('albert-einstein');
 });
 
-it('adds a numeric suffix when the slug is already taken', function () {
+it('adds a numeric suffix when the owner already has the slug', function () {
+    $owner = User::factory()->create();
+    Author::factory()->for($owner, 'creator')->create(['name' => 'Albert Einstein']);
+
+    $author = Author::factory()->for($owner, 'creator')->create(['name' => 'Albert-Einstein']);
+
+    expect($author->slug)->toBe('albert-einstein-2');
+});
+
+it('gives authors of different owners the same slug', function () {
     Author::factory()->create(['name' => 'Albert Einstein']);
 
     $author = Author::factory()->create(['name' => 'Albert Einstein']);
 
-    expect($author->slug)->toBe('albert-einstein-2');
+    expect($author->slug)->toBe('albert-einstein');
 });
 
 it('normalizes a slug given on create', function () {
@@ -38,9 +48,10 @@ it('keeps the slug when a blank slug is given on update', function () {
     expect($author->fresh()->slug)->toBe('albert-einstein');
 });
 
-it('adds a numeric suffix when an updated slug is taken by another model', function () {
-    Author::factory()->create(['name' => 'Albert Einstein']);
-    $author = Author::factory()->create(['name' => 'Isaac Newton']);
+it('adds a numeric suffix when an updated slug is taken by another author of the same owner', function () {
+    $owner = User::factory()->create();
+    Author::factory()->for($owner, 'creator')->create(['name' => 'Albert Einstein']);
+    $author = Author::factory()->for($owner, 'creator')->create(['name' => 'Isaac Newton']);
 
     $author->update(['slug' => 'Albert Einstein']);
 

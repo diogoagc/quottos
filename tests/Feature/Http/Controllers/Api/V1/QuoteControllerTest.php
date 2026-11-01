@@ -233,8 +233,8 @@ describe('store', function () {
 
     it('creates a quote with its categories, owned by the user', function () {
         $user = actingAsUser();
-        $author = Author::factory()->create();
-        $category = Category::factory()->create();
+        $author = Author::factory()->for($user, 'creator')->create();
+        $category = Category::factory()->for($user, 'creator')->create();
 
         $response = $this->postJson(route('quotes.store'), [
             'content' => 'To be, or not to be.',
@@ -272,14 +272,41 @@ describe('store', function () {
         $this->assertDatabaseEmpty('quotes');
     });
 
-    it('returns 422 when a category does not exist', function () {
+    it('returns 422 when the author belongs to another user', function () {
         actingAsUser();
         $author = Author::factory()->create();
+
+        $response = $this->postJson(route('quotes.store'), ['content' => 'To be.', 'author_id' => $author->id]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+        $this->assertDatabaseEmpty('quotes');
+    });
+
+    it('returns 422 when a category does not exist', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
 
         $response = $this->postJson(route('quotes.store'), [
             'content' => 'To be.',
             'author_id' => $author->id,
             'categories' => [999],
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
+        $this->assertDatabaseEmpty('quotes');
+    });
+
+    it('returns 422 when a category belongs to another user', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+        $category = Category::factory()->create();
+
+        $response = $this->postJson(route('quotes.store'), [
+            'content' => 'To be.',
+            'author_id' => $author->id,
+            'categories' => [$category->id],
         ]);
 
         $response->assertUnprocessable()
@@ -309,7 +336,7 @@ describe('update', function () {
 
     it('keeps the categories when they are not sent', function () {
         $user = actingAsUser();
-        $category = Category::factory()->create();
+        $category = Category::factory()->for($user, 'creator')->create();
         $quote = Quote::factory()->for($user, 'creator')->hasAttached($category)->create();
 
         $response = $this->patchJson(route('quotes.update', $quote), ['content' => 'To be.']);
@@ -320,7 +347,7 @@ describe('update', function () {
 
     it('removes every category when an empty list is sent', function () {
         $user = actingAsUser();
-        $quote = Quote::factory()->for($user, 'creator')->hasAttached(Category::factory())->create();
+        $quote = Quote::factory()->for($user, 'creator')->hasAttached(Category::factory()->for($user, 'creator'))->create();
 
         $response = $this->patchJson(route('quotes.update', $quote), ['categories' => []]);
 
@@ -330,13 +357,57 @@ describe('update', function () {
 
     it('replaces the categories with the ones sent', function () {
         $user = actingAsUser();
-        $newCategory = Category::factory()->create();
-        $quote = Quote::factory()->for($user, 'creator')->hasAttached(Category::factory())->create();
+        $newCategory = Category::factory()->for($user, 'creator')->create();
+        $quote = Quote::factory()->for($user, 'creator')->hasAttached(Category::factory()->for($user, 'creator'))->create();
 
         $response = $this->patchJson(route('quotes.update', $quote), ['categories' => [$newCategory->id]]);
 
         $response->assertOk();
         expect($quote->categories()->pluck('categories.id')->all())->toBe([$newCategory->id]);
+    });
+
+    it('returns 422 when the new author belongs to another user', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create();
+        $author = Author::factory()->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => $author->id]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+    });
+
+    it('returns 422 when a new category belongs to another user', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create();
+        $category = Category::factory()->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['categories' => [$category->id]]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
+    });
+
+    it('lets an admin give a quote another author of the quote\'s owner', function () {
+        actingAsAdmin();
+        $quote = Quote::factory()->create();
+        $ownersAuthor = Author::factory()->for($quote->creator, 'creator')->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => $ownersAuthor->id]);
+
+        $response->assertOk();
+        expect($quote->fresh()->author_id)->toBe($ownersAuthor->id);
+    });
+
+    it('returns 422 when an admin gives a quote one of the admin\'s own authors', function () {
+        $admin = actingAsAdmin();
+        $quote = Quote::factory()->create();
+        $adminsAuthor = Author::factory()->for($admin, 'creator')->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => $adminsAuthor->id]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
     });
 
     it('returns 403 when the user does not own the quote', function () {

@@ -22,7 +22,7 @@ final class CategoryController extends Controller
     public function index(IndexCategoryRequest $request): AnonymousResourceCollection
     {
         return CategoryResource::collection(
-            $this->categoryService->paginate($request->perPage())
+            $this->categoryService->paginate($request->user(), $request->perPage())
         );
     }
 

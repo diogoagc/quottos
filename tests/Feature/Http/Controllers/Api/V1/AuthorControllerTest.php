@@ -11,11 +11,30 @@ describe('index', function () {
         $response->assertUnauthorized();
     });
 
-    it('paginates the authors', function () {
-        actingAsUser();
-        Author::factory()->count(3)->create();
+    it('paginates the user\'s authors', function () {
+        $user = actingAsUser();
+        Author::factory()->count(3)->for($user, 'creator')->create();
 
         $response = $this->getJson(route('authors.index', ['per_page' => 2]));
+
+        $response->assertOk()->assertJsonCount(2, 'data');
+    });
+
+    it('does not list the authors of other users', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+        Author::factory()->create();
+
+        $response = $this->getJson(route('authors.index'));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $author->id]);
+    });
+
+    it('lists every author for an admin', function () {
+        actingAsAdmin();
+        Author::factory()->count(2)->create();
+
+        $response = $this->getJson(route('authors.index'));
 
         $response->assertOk()->assertJsonCount(2, 'data');
     });
@@ -30,18 +49,18 @@ describe('index', function () {
     });
 
     it('filters authors by name case-insensitively without splitting the term on commas', function () {
-        actingAsUser();
-        $author = Author::factory()->create(['name' => 'Martin Luther King, Jr.']);
-        Author::factory()->create(['name' => 'Billie Jean King']);
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create(['name' => 'Martin Luther King, Jr.']);
+        Author::factory()->for($user, 'creator')->create(['name' => 'Billie Jean King']);
 
         $response = $this->getJson(route('authors.index', ['filter' => ['name' => 'KING, JR']]));
 
         $response->assertOk()->assertJsonPath('data.*.id', [(string) $author->id]);
     });
 
-    it('returns only the authors the user created when mine is 1', function () {
-        $user = actingAsUser();
-        $author = Author::factory()->for($user, 'creator')->create();
+    it('returns only the admin\'s own authors when mine is 1', function () {
+        $admin = actingAsAdmin();
+        $author = Author::factory()->for($admin, 'creator')->create();
         Author::factory()->create();
 
         $response = $this->getJson(route('authors.index', ['filter' => ['mine' => 1]]));
@@ -49,9 +68,9 @@ describe('index', function () {
         $response->assertOk()->assertJsonPath('data.*.id', [(string) $author->id]);
     });
 
-    it('returns every author when mine is 0', function () {
-        $user = actingAsUser();
-        Author::factory()->for($user, 'creator')->create();
+    it('returns every author to an admin when mine is 0', function () {
+        $admin = actingAsAdmin();
+        Author::factory()->for($admin, 'creator')->create();
         Author::factory()->create();
 
         $response = $this->getJson(route('authors.index', ['filter' => ['mine' => 0]]));
@@ -60,9 +79,9 @@ describe('index', function () {
     });
 
     it('returns only validated authors when validated is 1', function () {
-        actingAsUser();
-        $author = Author::factory()->validated()->create();
-        Author::factory()->create();
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->validated()->create();
+        Author::factory()->for($user, 'creator')->create();
 
         $response = $this->getJson(route('authors.index', ['filter' => ['validated' => 1]]));
 
@@ -70,9 +89,9 @@ describe('index', function () {
     });
 
     it('returns only authors that are not validated when validated is 0', function () {
-        actingAsUser();
-        Author::factory()->validated()->create();
-        $author = Author::factory()->create();
+        $user = actingAsUser();
+        Author::factory()->for($user, 'creator')->validated()->create();
+        $author = Author::factory()->for($user, 'creator')->create();
 
         $response = $this->getJson(route('authors.index', ['filter' => ['validated' => 0]]));
 
@@ -80,9 +99,9 @@ describe('index', function () {
     });
 
     it('sorts authors by newest first by default', function () {
-        actingAsUser();
-        $newer = Author::factory()->create(['created_at' => now()]);
-        $older = Author::factory()->create(['created_at' => now()->subDay()]);
+        $user = actingAsUser();
+        $newer = Author::factory()->for($user, 'creator')->create(['created_at' => now()]);
+        $older = Author::factory()->for($user, 'creator')->create(['created_at' => now()->subDay()]);
 
         $response = $this->getJson(route('authors.index'));
 
@@ -90,9 +109,9 @@ describe('index', function () {
     });
 
     it('sorts authors by name', function () {
-        actingAsUser();
-        $alpha = Author::factory()->create(['name' => 'Alpha']);
-        $beta = Author::factory()->create(['name' => 'Beta']);
+        $user = actingAsUser();
+        $alpha = Author::factory()->for($user, 'creator')->create(['name' => 'Alpha']);
+        $beta = Author::factory()->for($user, 'creator')->create(['name' => 'Beta']);
 
         $response = $this->getJson(route('authors.index', ['sort' => 'name']));
 
@@ -100,8 +119,8 @@ describe('index', function () {
     });
 
     it('eager loads the requested includes instead of querying once per author', function () {
-        actingAsUser();
-        Author::factory()->count(3)->has(Quote::factory())->create();
+        $user = actingAsUser();
+        Author::factory()->count(3)->for($user, 'creator')->has(Quote::factory()->for($user, 'creator'))->create();
         DB::enableQueryLog();
 
         $response = $this->getJson(route('authors.index', ['include' => 'quotes,creator']));
@@ -145,15 +164,33 @@ describe('show', function () {
         $response->assertUnauthorized();
     });
 
-    it('returns an author created by another user', function () {
-        actingAsUser();
-        $author = Author::factory()->create(['name' => 'Albert Einstein']);
+    it('returns an author the user owns', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create(['name' => 'Albert Einstein']);
 
         $response = $this->getJson(route('authors.show', $author));
 
         $response->assertOk()
             ->assertJsonPath('data.id', (string) $author->id)
             ->assertJsonPath('data.attributes', ['name' => 'Albert Einstein', 'slug' => 'albert-einstein']);
+    });
+
+    it('returns 404 when the author belongs to another user', function () {
+        actingAsUser();
+        $author = Author::factory()->create();
+
+        $response = $this->getJson(route('authors.show', $author));
+
+        $response->assertNotFound();
+    });
+
+    it('lets an admin view the author of another user', function () {
+        actingAsAdmin();
+        $author = Author::factory()->create();
+
+        $response = $this->getJson(route('authors.show', $author));
+
+        $response->assertOk()->assertJsonPath('data.id', (string) $author->id);
     });
 
     it('returns 404 when the author does not exist', function () {
@@ -179,6 +216,31 @@ describe('store', function () {
         $response = $this->postJson(route('authors.store'), ['name' => 'Albert Einstein']);
 
         $response->assertCreated()->assertJsonPath('data.attributes.name', 'Albert Einstein');
+        $this->assertDatabaseHas('authors', [
+            'name' => 'Albert Einstein',
+            'slug' => 'albert-einstein',
+            'created_by' => $user->id,
+        ]);
+    });
+
+    it('returns 422 when the user already has an author with that name, whatever its case', function () {
+        $user = actingAsUser();
+        Author::factory()->for($user, 'creator')->create(['name' => 'Albert Einstein']);
+
+        $response = $this->postJson(route('authors.store'), ['name' => 'ALBERT einstein']);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
+        $this->assertDatabaseCount('authors', 1);
+    });
+
+    it('lets two users have an author with the same name', function () {
+        $user = actingAsUser();
+        Author::factory()->create(['name' => 'Albert Einstein']);
+
+        $response = $this->postJson(route('authors.store'), ['name' => 'Albert Einstein']);
+
+        $response->assertCreated();
         $this->assertDatabaseHas('authors', [
             'name' => 'Albert Einstein',
             'slug' => 'albert-einstein',
@@ -219,14 +281,57 @@ describe('update', function () {
         expect($author->fresh()->name)->toBe('Albert Einstein');
     });
 
-    it('returns 403 when the user does not own the author', function () {
+    it('lets the owner change only the case of the name', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create(['name' => 'albert einstein']);
+
+        $response = $this->patchJson(route('authors.update', $author), ['name' => 'Albert Einstein']);
+
+        $response->assertOk();
+        expect($author->fresh()->name)->toBe('Albert Einstein');
+    });
+
+    it('returns 422 when the owner already has another author with that name, whatever its case', function () {
+        $user = actingAsUser();
+        Author::factory()->for($user, 'creator')->create(['name' => 'Albert Einstein']);
+        $author = Author::factory()->for($user, 'creator')->create(['name' => 'Isaac Newton']);
+
+        $response = $this->patchJson(route('authors.update', $author), ['name' => 'ALBERT einstein']);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
+        expect($author->fresh()->name)->toBe('Isaac Newton');
+    });
+
+    it('returns 404 when the author belongs to another user', function () {
         actingAsUser();
         $author = Author::factory()->create(['name' => 'Albert Einstein']);
 
         $response = $this->patchJson(route('authors.update', $author), ['name' => 'Someone Else']);
 
-        $response->assertForbidden();
+        $response->assertNotFound();
         expect($author->fresh()->name)->toBe('Albert Einstein');
+    });
+
+    it('lets an admin rename the author of another user', function () {
+        actingAsAdmin();
+        $author = Author::factory()->create(['name' => 'Albert Einstien']);
+
+        $response = $this->patchJson(route('authors.update', $author), ['name' => 'Albert Einstein']);
+
+        $response->assertOk();
+        expect($author->fresh()->name)->toBe('Albert Einstein');
+    });
+
+    it('checks the name against the owner\'s authors when an admin renames it', function () {
+        actingAsAdmin();
+        $author = Author::factory()->create(['name' => 'Isaac Newton']);
+        Author::factory()->for($author->creator, 'creator')->create(['name' => 'Albert Einstein']);
+
+        $response = $this->patchJson(route('authors.update', $author), ['name' => 'Albert Einstein']);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
     });
 
     it('returns 404 when the author does not exist', function () {
@@ -268,13 +373,13 @@ describe('destroy', function () {
         $this->assertModelMissing($author);
     });
 
-    it('returns 403 when the user does not own the author', function () {
+    it('returns 404 when the author belongs to another user', function () {
         actingAsUser();
         $author = Author::factory()->create();
 
         $response = $this->deleteJson(route('authors.destroy', $author));
 
-        $response->assertForbidden();
+        $response->assertNotFound();
         $this->assertModelExists($author);
     });
 
@@ -288,7 +393,7 @@ describe('destroy', function () {
 
     it('returns 409 when the author still has quotes', function () {
         $user = actingAsUser();
-        $author = Author::factory()->for($user, 'creator')->has(Quote::factory())->create();
+        $author = Author::factory()->for($user, 'creator')->has(Quote::factory()->for($user, 'creator'))->create();
 
         $response = $this->deleteJson(route('authors.destroy', $author));
 

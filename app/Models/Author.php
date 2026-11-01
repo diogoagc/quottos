@@ -45,4 +45,14 @@ final class Author extends Model
     {
         return $this->hasMany(Quote::class);
     }
+
+    /**
+     * Each user owns their authors, so a slug only has to be unique per creator.
+     *
+     * @return list<string>
+     */
+    protected static function slugScopeColumns(): array
+    {
+        return ['created_by'];
+    }
 }

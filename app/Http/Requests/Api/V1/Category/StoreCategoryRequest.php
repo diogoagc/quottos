@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\V1\Category;
 
 use App\Dtos\Category\StoreCategoryDto;
 use App\Models\Category;
+use App\Rules\UniqueNameForOwner;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -25,7 +26,12 @@ final class StoreCategoryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                new UniqueNameForOwner(Category::class, $this->user()->id),
+            ],
         ];
     }
 

@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
  *   - if the provided slug is not blank, it is normalized and made unique
  *
  * Override slugSourceColumn() and/or slugColumn() in your model if needed.
+ * Override slugScopeColumns() to make slugs unique per group (e.g. per creator) instead of per table.
  *
  * @mixin Model
  */
@@ -51,7 +52,7 @@ trait HasUniqueSlug
 
         $model->setAttribute(
             $slugColumn,
-            static::generateUniqueSlug((string) $value)
+            static::generateUniqueSlug($model, (string) $value)
         );
     }
 
@@ -76,21 +77,21 @@ trait HasUniqueSlug
 
         $model->setAttribute(
             $slugColumn,
-            static::generateUniqueSlug((string) $slugValue, static::modelKey($model))
+            static::generateUniqueSlug($model, (string) $slugValue, static::modelKey($model))
         );
     }
 
     /**
-     * Build a unique slug for this model class.
+     * Build a slug that is unique among the records sharing the model's scope columns.
      */
-    protected static function generateUniqueSlug(string $value, int|string|null $ignoreId = null): string
+    protected static function generateUniqueSlug(Model $model, string $value, int|string|null $ignoreId = null): string
     {
         $baseSlug = static::makeSlug($value);
 
         $uniqueSlug = $baseSlug;
         $suffix = 2;
 
-        while (static::slugExists($uniqueSlug, $ignoreId)) {
+        while (static::slugExists($model, $uniqueSlug, $ignoreId)) {
             $uniqueSlug = "{$baseSlug}-{$suffix}";
             $suffix++;
         }
@@ -99,17 +100,32 @@ trait HasUniqueSlug
     }
 
     /**
-     * Determine if the slug already exists for this model class.
+     * Determine if the slug is already taken by a record sharing the model's scope columns.
      */
-    protected static function slugExists(string $slug, int|string|null $ignoreId = null): bool
+    protected static function slugExists(Model $model, string $slug, int|string|null $ignoreId = null): bool
     {
-        return static::query()
+        $query = static::query()
             ->when(
                 $ignoreId !== null,
                 static fn (Builder $query): Builder => $query->whereKeyNot($ignoreId)
             )
-            ->where(static::slugColumn(), $slug)
-            ->exists();
+            ->where(static::slugColumn(), $slug);
+
+        foreach (static::slugScopeColumns() as $column) {
+            $query->where($column, $model->getAttribute($column));
+        }
+
+        return $query->exists();
+    }
+
+    /**
+     * Columns whose values group the slugs: a slug only has to be unique among records with the same values.
+     *
+     * @return list<string>
+     */
+    protected static function slugScopeColumns(): array
+    {
+        return [];
     }
 
     /**
