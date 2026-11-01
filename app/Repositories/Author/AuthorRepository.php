@@ -3,13 +3,44 @@
 namespace App\Repositories\Author;
 
 use App\Models\Author;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Spatie\QueryBuilder\AllowedFilter;
+use Spatie\QueryBuilder\AllowedInclude;
+use Spatie\QueryBuilder\QueryBuilder;
 
 final class AuthorRepository
 {
+    /**
+     * Paginate authors using the request's `filter`, `sort` and `include` query parameters.
+     *
+     * - Filters: `name` (partial match, commas included), `mine` and `validated` (0/1).
+     * - Sorts: `created_at` and `name`. Newest first by default.
+     * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one author at a time.
+     *
+     * @return LengthAwarePaginator<int, Author>
+     */
     public function paginate(int $perPage = 15): LengthAwarePaginator
     {
-        return Author::query()->paginate($perPage);
+        return QueryBuilder::for(Author::class)
+            ->allowedFilters(
+                AllowedFilter::partial('name')->delimiter(''),
+                AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
+                    filter_var($value, FILTER_VALIDATE_BOOLEAN),
+                    fn (Builder $query): Builder => $query->ownedBy(auth()->user()),
+                )),
+                AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
+                    ? $query->validated()
+                    : $query->notValidated()),
+            )
+            ->allowedSorts('created_at', 'name')
+            ->defaultSort('-created_at', '-id')
+            ->allowedIncludes(
+                AllowedInclude::relationship('quotes'),
+                AllowedInclude::relationship('creator'),
+            )
+            ->paginate($perPage)
+            ->withQueryString();
     }
 
     public function find(int $id): ?Author

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +11,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Spatie\QueryBuilder\QueryBuilderRequest;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -18,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->configureQueryBuilder();
     }
 
     /**
@@ -76,5 +78,20 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('register', fn (Request $request): Limit => Limit::perMinute(5)
             ->by($request->ip()));
+    }
+
+    /**
+     * Hide the `fields` parameter from Spatie Query Builder. JsonApiResource applies sparse fieldsets when it serializes,
+     * while Spatie would turn `fields` into a `select` and reject it with a 400 next to an `include`.
+     */
+    protected function configureQueryBuilder(): void
+    {
+        $this->app->bind(QueryBuilderRequest::class, function (Application $app): QueryBuilderRequest {
+            $request = QueryBuilderRequest::fromRequest($app->make('request'));
+
+            $request->query->remove(config('query-builder.parameters.fields', 'fields'));
+
+            return $request;
+        });
     }
 }

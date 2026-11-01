@@ -3,6 +3,8 @@
 namespace App\Models\Concerns;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -67,5 +69,16 @@ trait HasCreator
     public function isOwnedBy(User $user): bool
     {
         return $this->{static::creatorIdColumn()} === $user->id;
+    }
+
+    /**
+     * Scope records created by the given user.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function ownedBy(Builder $query, User $user): void
+    {
+        $query->where(static::creatorIdColumn(), $user->getKey());
     }
 }

@@ -19,12 +19,20 @@ final class IndexCategoryRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
+     * These rules check the values. The repository's Query Builder checks the filter, sort and include names.
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'filter' => ['sometimes', 'array'],
+            'filter.name' => ['sometimes', 'string', 'max:255'],
+            'filter.mine' => ['sometimes', 'in:0,1,true,false'],
+            'filter.validated' => ['sometimes', 'in:0,1,true,false'],
+            'sort' => ['sometimes', 'string'],
+            'include' => ['sometimes', 'string'],
         ];
     }
 
