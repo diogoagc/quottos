@@ -1,10 +1,10 @@
 # Quottos
 
-**Quottos** is a simple Laravel-based application/API for getting random quotes.
+**Quottos** is a simple Laravel API for getting random quotes. Users register, then keep their own authors, categories and quotes.
 
 Its main goal is to be a clean and practical example of how to build a small API project with Laravel while keeping the codebase easy to understand and learn from.
 
-It also includes a minimal user interface to make it easier to manage quotes.
+There is no user interface beyond a minimal home page. The API is documented at `/docs/api`.
 
 ## Table of Contents
 
@@ -20,9 +20,10 @@ It also includes a minimal user interface to make it easier to manage quotes.
 
 ## Features
 
-- Get random quotes at any time!
-- Minimal UI for managing quotes
-- Simple Laravel API structure
+- Get random quotes at any time, no account needed!
+- Manage your own authors, categories and quotes through a versioned JSON:API
+- Admins validate content and manage users
+- Interactive API reference generated from the code
 - Clean and readable codebase for learning purposes
 
 ## Purpose
@@ -33,46 +34,70 @@ It focuses on simplicity, readability, and a pleasant developer experience inste
 
 ## Tech Stack
 
-- Laravel
-- Livewire
-- Flux UI
-- Tailwind CSS
+- [PHP 8.5](https://www.php.net/) and [Laravel 13](https://laravel.com/), with `JsonApiResource` responses
+- [Sanctum](https://laravel.com/docs/sanctum) for access tokens
+- [Spatie Laravel Query Builder](https://spatie.be/docs/laravel-query-builder) for filtering, sorting and includes
+- [Scramble](https://scramble.dedoc.co/) for the API reference
+- [Pest 5](https://pestphp.com/), [Larastan](https://github.com/larastan/larastan) and [Pint](https://laravel.com/docs/pint) for tests, static analysis and code style
+- [Tailwind CSS 4](https://tailwindcss.com/) and [Vite](https://vite.dev/) for the home page
 
 ## Local Installation
 
-> **Requires [PHP 8.4+](https://php.net/releases/)**.\
-> **Requires [Node.js 22+](https://php.net/releases/)**.
+> **Requires [PHP 8.5+](https://www.php.net/releases/)**.\
+> **Requires [Node.js 22+](https://nodejs.org/en/download)**.
 
 ```bash
 composer install
 cp .env.example .env
 php artisan key:generate
-php artisan migrate
+php artisan migrate --seed
 npm install
 npm run build
 
 composer dev
 ```
 
-or
+or use the setup script, then seed the database:
 
-Use the setup script
 ```bash
 composer setup
+php artisan db:seed
 
 composer dev
 ```
 
-### Command Line Goodies
+The API is then at `http://localhost:8000/api/v1`.
 
-Update the project requirements
+### Seeded accounts
+
+The seeders create authors, categories and quotes, plus two accounts that both use the password `password`:
+
+| Email | Role |
+| --- | --- |
+| `admin@example.com` | Admin |
+| `test@example.com` | User |
+
+Registering through the API always creates a regular user. To make an existing user an admin:
+
 ```bash
-composer update:requirements
+php artisan app:make-admin jane@example.com
 ```
 
-Clear and rebuild application caches
+### Tests
+
+The tests use the SQLite database `database/testing.sqlite` (see `.env.testing`). Create the empty file once:
+
 ```bash
-composer cache:clear
+touch database/testing.sqlite
+```
+
+### Command Line Goodies
+
+Update every dependency to its latest version, raise the constraints in `composer.json` and `package.json` to match, then install the new npm packages
+```bash
+composer update -W
+composer update:requirements
+npm install
 ```
 
 Run the code formatter
@@ -85,7 +110,12 @@ Check formatting without modifying files
 composer test:lint
 ```
 
-Run the test suite
+Run static analysis (Larastan)
+```bash
+composer analyse
+```
+
+Run the whole quality gate: the Pint check, Larastan, then the Pest suite with the architecture tests. CI runs the same steps.
 ```bash
 composer test
 ```
@@ -96,7 +126,7 @@ The API lives under `/api/v1` and answers in [JSON:API](https://jsonapi.org/) (`
 
 The full reference, with every field and response, is at **`/docs/api`** (with `composer dev`, that's [http://localhost:8000/docs/api](http://localhost:8000/docs/api)). The OpenAPI document is at `/docs/api.json`.
 
-Send `Accept: application/vnd.api+json` (or `application/json`) with every request. Without it, some errors come back as a redirect or an empty `401` instead of JSON.
+Every response under `/api` is JSON, whatever the `Accept` header says, so an error never comes back as an HTML page or a redirect. Sending `Accept: application/vnd.api+json` is still good practice.
 
 ### Authentication
 
@@ -142,8 +172,8 @@ Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens.
    ```
 
 3. **Revoke tokens** when you're done. Tokens don't expire on their own.
-   - `POST /auth/logout` revokes the token you sent.
-   - `POST /auth/logout-all` revokes all of your tokens.
+   - `POST /auth/logout` revokes the token you sent, and answers `204 No Content`.
+   - `POST /auth/logout-all` revokes all of your tokens, and answers `204 No Content`.
    - Changing your password revokes every token except the one you sent. Resetting it revokes them all.
 
 Login, register, password reset, and the endpoints that check your current password allow 5 requests a minute. Everything else allows 60 a minute.
@@ -182,7 +212,7 @@ Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any
 | `PATCH` | `/users/{id}` | Admin | Update a user, including the admin flag |
 | `DELETE` | `/users/{id}` | Admin | Delete a user |
 
-`PUT` works wherever `PATCH` does. Quotes are public to read, but only their owner can change them. Authors and categories are private: someone else's answer `404`, as if they didn't exist.
+On quotes, authors, categories and users, `PUT` works wherever `PATCH` does. Quotes are public to read, but only their owner can change them. Authors and categories are private: someone else's answer `404`, as if they didn't exist.
 
 ### Filtering, sorting, including and pagination
 
@@ -213,19 +243,45 @@ Lists come with `links` (`first`, `last`, `prev`, `next`) and `meta` (`current_p
 
 ### Errors
 
-Errors are JSON objects with a `message`. Validation errors (`422`) also have `errors`, with a list of messages for each field:
+Every error is a [JSON:API error document](https://jsonapi.org/format/#error-objects) (`application/vnd.api+json`) with an `errors` array. Each error has the `status` (as a string), its `title` and a `detail`:
 
 ```json
 {
-    "message": "The content field is required. (and 1 more error)",
-    "errors": {
-        "content": ["The content field is required."],
-        "author_id": ["The author id field is required."]
-    }
+    "errors": [
+        {
+            "status": "409",
+            "title": "Conflict",
+            "detail": "This author cannot be deleted while it still has quotes."
+        }
+    ]
 }
 ```
 
-These are Laravel's error responses, not JSON:API error objects. With `APP_DEBUG=true`, they also include `exception`, `file`, `line` and `trace`.
+A validation error (`422`) lists one error per failed rule, and its `source` names the field:
+
+- `source.pointer` is a JSON pointer to a body field, such as `/content` or `/categories/0`.
+- `source.parameter` is a query parameter of a `GET` request, such as `per_page` or `filter[category]`.
+
+```json
+{
+    "errors": [
+        {
+            "status": "422",
+            "title": "Unprocessable Content",
+            "detail": "The content field is required.",
+            "source": { "pointer": "/content" }
+        },
+        {
+            "status": "422",
+            "title": "Unprocessable Content",
+            "detail": "The author id field is required.",
+            "source": { "pointer": "/author_id" }
+        }
+    ]
+}
+```
+
+Every `404` says `Resource not found.`, whether the resource doesn't exist or it's another user's author or category. With `APP_DEBUG=true`, each error also has a `meta` with the `exception`, `file`, `line` and `trace`.
 
 | Status | When |
 | --- | --- |
@@ -241,9 +297,12 @@ These are Laravel's error responses, not JSON:API error objects. With `APP_DEBUG
 
 This project follows a few important technical conventions:
 
-- The API should comply with the **[JSON:API](https://jsonapi.org/)** specification
-- Endpoints should return consistent resource structures
-- Error responses should use a standardized format
+- Responses follow the **[JSON:API](https://jsonapi.org/)** specification. Requests are plain JSON.
+- Every endpoint returns a JSON:API resource, a collection of them, or `204 No Content`.
+- Every error uses the same JSON:API error format.
+- Every endpoint is versioned under `/api/v1`, rate limited, and documented at `/docs/api`.
+
+The conventions the code follows (controllers, services, DTOs, policies, tests, …) are recorded in [`.ai/rules`](.ai/rules/index.md).
 
 ## Contributing
 

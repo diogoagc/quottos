@@ -193,21 +193,21 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
 - [X] Run `php artisan boost:update` so CLAUDE.md and AGENTS.md say PHP 8.5.
 - [X] Install Larastan with `composer require --dev larastan/larastan`. Add a `phpstan.neon` (**level 5** on `app/`) and a `composer analyse` script.
 - [X] Make `composer test` run Pint `--test`, then `analyse`, then `php artisan test`.
-- [ ] Fix the README: the stack, PHP 8.5, the Node link, and the missing `cache:clear` script.
+- [X] Fix the README: the stack, PHP 8.5, the Node link, and the missing `cache:clear` script.
 
 ### Phase 1: Test foundation
 
-- [ ] Enable `RefreshDatabase` for `Feature` in `tests/Pest.php`, and remove the boilerplate (`toBeOne`, `something()`).
-- [ ] Add a `UserFactory::admin()` state.
-- [ ] Add `actingAsUser()` / `actingAsAdmin()` helpers that use `Sanctum::actingAs()`.
-- [ ] Write feature tests for the endpoints that exist today, mirroring the controllers: `tests/Feature/Api/V1/{Auth,Author,Category,Quote}Test.php`. Each endpoint should cover:
+- [X] Enable `RefreshDatabase` for `Feature` in `tests/Pest.php`, and remove the boilerplate (`toBeOne`, `something()`).
+- [X] Add a `UserFactory::admin()` state.
+- [X] Add `actingAsUser()` / `actingAsAdmin()` helpers that use `Sanctum::actingAs()`.
+- [X] Write feature tests for the endpoints that exist today, mirroring the controllers: `tests/Feature/Api/V1/{Auth,Author,Category,Quote}Test.php`. Each endpoint should cover:
   - guest → `401`
   - owner → `200` / `201` / `204`
   - another user → `403` on update and delete
   - admin → allowed everywhere
   - unknown id → `404`
   - invalid input → `422` on the right field
-- [ ] Leave the tests for B1 and B2 failing. Phase 2 fixes them.
+- [X] Leave the tests for B1 and B2 failing. Phase 2 fixes them.
 
 ### Phase 2: Bugs & security
 
@@ -220,11 +220,11 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
 - [X] **B3:** Change the foreign keys `quotes.author_id` and `category_quote.category_id` to `restrictOnDelete()`. The project isn't deployed, so you can edit the original migrations and run `migrate:fresh --seed`. In the service, throw a dedicated exception (e.g. `ResourceInUseException`) that renders as `409` when the author or category still has quotes.
 - [X] **B5:** Validate `per_page` in the Index Form Requests (`integer|min:1|max:100`).
 - [X] **B6:** In `AppServiceProvider`, add `RateLimiter::for('api')` (60/min per user or IP), `RateLimiter::for('login')` (5/min per email + IP) and `RateLimiter::for('register')` (5/min per IP, so a new email doesn't start a new bucket). Call `$middleware->throttleApi()` in `bootstrap/app.php`, and add `throttle:login` / `throttle:register` to their routes.
-- [ ] **B7:** In `bootstrap/app.php`:
+- [X] **B7:** In `bootstrap/app.php`:
   - Add `shouldRenderJsonWhen(fn ($request) => $request->is('api/*') || $request->expectsJson())`.
   - Render JSON:API errors (`{"errors":[{"status","title","detail","source":{"pointer"}}]}`) for 401, 403, 404, 409, 422, 429 and 500.
   - 404 says only "Resource not found". 500 shows details only when `APP_DEBUG` is on.
-  - Render `UniqueConstraintViolationException` as `422` on `name`. Two identical creates sent at the same moment both pass `UniqueNameForOwner`, and the second one hits the `(created_by, lower(name))` index, which is a 500 today.
+  - Render `UniqueConstraintViolationException` as `422` on `name`. Two identical creates sent at the same moment both pass `UniqueNameForOwner`, and the second one hits the `(created_by, lower(name))` index, which is a 500 today. Done in the services, which know the field: `name` for authors and categories, and `email` for users (register and update).
 - [ ] **B8:** Read `expiration` from `SANCTUM_EXPIRATION` (e.g. 30 days) in `config/sanctum.php` and `.env.example`. Schedule `sanctum:prune-expired --hours=24` daily in `routes/console.php`.
 - [X] **B10:** Add `casts()` to the three models: `validated_at` → `datetime`. `created_by` / `validated_by` were cast to `integer` until the switch to UUIDs. They are plain strings now.
 - [X] **B11:** In `DatabaseSeeder`:
@@ -317,19 +317,19 @@ Each feature ships with its tests.
 
 ### Phase 6: Minimal UI (optional, last)
 
-- [ ] Turn the home page into a tiny landing page with a random quote and a link to the docs, or remove the UI claims from the README.
+- [X] Turn the home page into a tiny landing page with a random quote and a link to the docs, or remove the UI claims from the README.
 
 ---
 
 ## 6. Definition of done
 
-- [ ] Every endpoint has feature tests for the happy path, 401, 403, 404 and 422, plus 409 and 429 where they apply.
-- [ ] Tests prove that a user can't change anything they don't own and that an admin can change everything.
-- [ ] No endpoint returns HTML or a raw model, and every error uses the same JSON:API shape.
+- [X] Every endpoint has feature tests for the happy path, 401, 403, 404 and 422, plus 409 and 429 where they apply.
+- [X] Tests prove that a user can't change anything they don't own and that an admin can change everything.
+- [X] No endpoint returns HTML or a raw model, and every error uses the same JSON:API shape.
 - [ ] `composer test` passes locally and in CI (Pint, Larastan, Pest and the architecture tests).
-- [ ] `composer outdated --direct` and `npm outdated` print nothing.
-- [ ] `/docs/api` documents every endpoint, including auth, query parameters and responses.
-- [ ] The README explains setup and API usage, and `.ai/rules` records the conventions.
+- [X] `composer outdated --direct` and `npm outdated` print nothing.
+- [X] `/docs/api` documents every endpoint, including auth, query parameters and responses.
+- [X] The README explains setup and API usage, and `.ai/rules` records the conventions.
 
 ---
 
