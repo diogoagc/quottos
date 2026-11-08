@@ -26,4 +26,20 @@ final class AuthRepository
             ->where('email', $email)
             ->first();
     }
+
+    /**
+     * Store a new Sanctum token for the user and return its plain-text value.
+     */
+    public function createToken(User $user, string $name): string
+    {
+        return $user->createToken($name)->plainTextToken;
+    }
+
+    /**
+     * Delete the token the user authenticated the current request with.
+     */
+    public function deleteCurrentToken(User $user): void
+    {
+        $user->currentAccessToken()?->delete();
+    }
 }

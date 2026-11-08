@@ -51,14 +51,14 @@ final class AuthService
 
     public function logout(User $user): void
     {
-        $user->currentAccessToken()?->delete();
+        $this->authRepository->deleteCurrentToken($user);
     }
 
     /**
-     * Create a new Sanctum token for the user and return its plain-text value.
+     * Issue a new access token for the user and return its plain-text value.
      */
     private function issueToken(User $user): string
     {
-        return $user->createToken('auth_token')->plainTextToken;
+        return $this->authRepository->createToken($user, 'auth_token');
     }
 }

@@ -3,45 +3,37 @@
 use App\Models\Author;
 use App\Models\User;
 
-it('marks the model as validated by the given user', function () {
+it('marks the model as validated by the given user, now', function () {
     $this->freezeSecond();
     $admin = User::factory()->admin()->create();
     $author = Author::factory()->create();
 
-    $author->validateBy($admin);
+    $author->markAsValidatedBy($admin);
 
-    expect($author->fresh())
+    expect($author)
         ->isValidated()->toBeTrue()
         ->validated_by->toBe($admin->id)
         ->validated_at->toEqual(now());
 });
 
-it('marks the model as validated by the authenticated user when no user is given', function () {
-    $admin = actingAsAdmin();
-    $author = Author::factory()->create();
-
-    $author->validateBy();
-
-    expect($author->fresh()->validated_by)->toBe($admin->id);
-});
-
-it('does nothing when no user is given and nobody is authenticated', function () {
-    $author = Author::factory()->create();
-
-    $author->validateBy();
-
-    expect($author->fresh()->isValidated())->toBeFalse();
-});
-
-it('removes the validation', function () {
+it('marks the model as not validated', function () {
     $author = Author::factory()->validated()->create();
 
-    $author->unvalidate();
+    $author->markAsNotValidated();
 
-    expect($author->fresh())
+    expect($author)
         ->isValidated()->toBeFalse()
         ->validated_by->toBeNull()
         ->validated_at->toBeNull();
+});
+
+it('leaves saving the validation to the caller', function () {
+    $author = Author::factory()->create();
+
+    $author->markAsValidatedBy(User::factory()->create());
+
+    expect($author->isDirty(['validated_by', 'validated_at']))->toBeTrue();
+    expect($author->fresh()->isValidated())->toBeFalse();
 });
 
 it('scopes the query to validated or not validated records', function () {

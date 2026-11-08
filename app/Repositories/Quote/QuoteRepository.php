@@ -3,6 +3,7 @@
 namespace App\Repositories\Quote;
 
 use App\Models\Quote;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Spatie\QueryBuilder\AllowedFilter;
@@ -14,13 +15,13 @@ final class QuoteRepository
     /**
      * Paginate quotes using the request's `filter`, `sort` and `include` query parameters.
      *
-     * - Filters: `author` and `category` (ids), `mine` and `validated` (0/1), and `search` (partial match on the content, commas included).
+     * - Filters: `author` and `category` (ids), `mine` (0/1, the viewer's quotes), `validated` (0/1), and `search` (partial match on the content, commas included).
      * - Sorts: `created_at` and `content`. Newest first by default.
      * - Includes: `author`, `categories` and `creator`. They are eager loaded, so the resource never loads them one quote at a time.
      *
      * @return LengthAwarePaginator<int, Quote>
      */
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    public function paginate(User $viewer, int $perPage = 15): LengthAwarePaginator
     {
         return QueryBuilder::for(Quote::class)
             ->allowedFilters(
@@ -28,7 +29,7 @@ final class QuoteRepository
                 AllowedFilter::exact('category', 'categories.id'),
                 AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
                     filter_var($value, FILTER_VALIDATE_BOOLEAN),
-                    fn (Builder $query): Builder => $query->ownedBy(auth()->user()),
+                    fn (Builder $query): Builder => $query->ownedBy($viewer),
                 )),
                 AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
                     ? $query->validated()
@@ -44,11 +45,6 @@ final class QuoteRepository
             )
             ->paginate($perPage)
             ->withQueryString();
-    }
-
-    public function find(int $id): ?Quote
-    {
-        return Quote::query()->find($id);
     }
 
     public function create(array $data): Quote
@@ -69,6 +65,16 @@ final class QuoteRepository
     public function syncCategories(Quote $quote, array $categoryIds): void
     {
         $quote->categories()->sync($categoryIds);
+    }
+
+    /**
+     * Load the given relationships onto the quote.
+     *
+     * @param  list<string>  $relations
+     */
+    public function loadRelations(Quote $quote, array $relations): Quote
+    {
+        return $quote->load($relations);
     }
 
     public function delete(Quote $quote): bool

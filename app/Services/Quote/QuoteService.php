@@ -5,6 +5,7 @@ namespace App\Services\Quote;
 use App\Dtos\Quote\StoreQuoteDto;
 use App\Dtos\Quote\UpdateQuoteDto;
 use App\Models\Quote;
+use App\Models\User;
 use App\Repositories\Quote\QuoteRepository;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -15,9 +16,14 @@ final class QuoteService
         private readonly QuoteRepository $quoteRepository
     ) {}
 
-    public function paginate(int $perPage = 15): LengthAwarePaginator
+    /**
+     * Quotes are public: everyone lists every quote, and `filter[mine]` narrows to the user's own.
+     *
+     * @return LengthAwarePaginator<int, Quote>
+     */
+    public function paginate(User $user, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->quoteRepository->paginate($perPage);
+        return $this->quoteRepository->paginate($user, $perPage);
     }
 
     public function create(StoreQuoteDto $payload): Quote
@@ -30,7 +36,7 @@ final class QuoteService
             return $quote;
         });
 
-        return $quote->load(['author', 'categories']);
+        return $this->quoteRepository->loadRelations($quote, ['author', 'categories']);
     }
 
     /**
@@ -48,7 +54,7 @@ final class QuoteService
             return $quote;
         });
 
-        return $quote->load(['author', 'categories']);
+        return $this->quoteRepository->loadRelations($quote, ['author', 'categories']);
     }
 
     public function delete(Quote $quote): void

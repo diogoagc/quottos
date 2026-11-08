@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Models\User;
+use App\Services\User\UserService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -14,13 +14,11 @@ class MakeAdminCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): int
+    public function handle(UserService $userService): int
     {
         $email = $this->argument('email');
 
-        $user = User::query()
-            ->where('email', $email)
-            ->first();
+        $user = $userService->findByEmail($email);
 
         if ($user === null) {
             $this->components->error("No user found with the email [{$email}].");
@@ -34,7 +32,7 @@ class MakeAdminCommand extends Command
             return self::SUCCESS;
         }
 
-        $user->forceFill(['is_admin' => true])->save();
+        $userService->promoteToAdmin($user);
 
         $this->components->info("User [{$email}] is now an admin.");
 

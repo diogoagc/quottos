@@ -15,18 +15,18 @@ final class AuthorRepository
     /**
      * Paginate authors using the request's `filter`, `sort` and `include` query parameters.
      *
-     * - Scope: only the authors of `$ownedBy`, or every author when it's null.
-     * - Filters: `name` (partial match, commas included), `mine` and `validated` (0/1).
+     * - Scope: only the viewer's authors when `$onlyOwned` is true, every author otherwise.
+     * - Filters: `name` (partial match, commas included), `mine` (0/1, the viewer's authors) and `validated` (0/1).
      * - Sorts: `created_at` and `name`. Newest first by default.
      * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one author at a time.
      *
      * @return LengthAwarePaginator<int, Author>
      */
-    public function paginate(int $perPage = 15, ?User $ownedBy = null): LengthAwarePaginator
+    public function paginate(User $viewer, int $perPage = 15, bool $onlyOwned = false): LengthAwarePaginator
     {
         $authors = Author::query()->when(
-            $ownedBy,
-            fn (Builder $query, User $owner): Builder => $query->ownedBy($owner),
+            $onlyOwned,
+            fn (Builder $query): Builder => $query->ownedBy($viewer),
         );
 
         return QueryBuilder::for($authors)
@@ -34,7 +34,7 @@ final class AuthorRepository
                 AllowedFilter::partial('name')->delimiter(''),
                 AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
                     filter_var($value, FILTER_VALIDATE_BOOLEAN),
-                    fn (Builder $query): Builder => $query->ownedBy(auth()->user()),
+                    fn (Builder $query): Builder => $query->ownedBy($viewer),
                 )),
                 AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
                     ? $query->validated()
@@ -48,11 +48,6 @@ final class AuthorRepository
             )
             ->paginate($perPage)
             ->withQueryString();
-    }
-
-    public function find(int $id): ?Author
-    {
-        return Author::query()->find($id);
     }
 
     public function create(array $data): Author

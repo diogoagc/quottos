@@ -22,7 +22,7 @@ final class QuoteController extends Controller
     public function index(IndexQuoteRequest $request): AnonymousResourceCollection
     {
         return QuoteResource::collection(
-            $this->quoteService->paginate($request->perPage())
+            $this->quoteService->paginate($request->user(), $request->perPage())
         );
     }
 

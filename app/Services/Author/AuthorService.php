@@ -24,7 +24,7 @@ final class AuthorService
      */
     public function paginate(User $user, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->authorRepository->paginate($perPage, ownedBy: $user->isAdmin() ? null : $user);
+        return $this->authorRepository->paginate($user, $perPage, onlyOwned: ! $user->isAdmin());
     }
 
     public function create(StoreAuthorDto $payload): Author

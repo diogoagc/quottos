@@ -24,7 +24,7 @@ final class CategoryService
      */
     public function paginate(User $user, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->categoryRepository->paginate($perPage, ownedBy: $user->isAdmin() ? null : $user);
+        return $this->categoryRepository->paginate($user, $perPage, onlyOwned: ! $user->isAdmin());
     }
 
     public function create(StoreCategoryDto $payload): Category

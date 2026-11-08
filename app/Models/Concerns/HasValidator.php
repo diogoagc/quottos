@@ -55,31 +55,25 @@ trait HasValidator
     }
 
     /**
-     * Mark the model as validated by the given user or the authenticated user.
+     * Set the model as validated by the given user, now. It isn't saved: persisting is the repository's job.
      */
-    public function validateBy(?User $user = null): void
+    public function markAsValidatedBy(User $user): void
     {
-        $user ??= auth()->user();
-
-        if (! $user) {
-            return;
-        }
-
         $this->forceFill([
             static::validatorIdColumn() => $user->getKey(),
             static::validatedAtColumn() => now(),
-        ])->save();
+        ]);
     }
 
     /**
-     * Remove validation data from the model.
+     * Clear the validation data. It isn't saved: persisting is the repository's job.
      */
-    public function unvalidate(): void
+    public function markAsNotValidated(): void
     {
         $this->forceFill([
             static::validatorIdColumn() => null,
             static::validatedAtColumn() => null,
-        ])->save();
+        ]);
     }
 
     /**

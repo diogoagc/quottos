@@ -15,18 +15,18 @@ final class CategoryRepository
     /**
      * Paginate categories using the request's `filter`, `sort` and `include` query parameters.
      *
-     * - Scope: only the categories of `$ownedBy`, or every category when it's null.
-     * - Filters: `name` (partial match, commas included), `mine` and `validated` (0/1).
+     * - Scope: only the viewer's categories when `$onlyOwned` is true, every category otherwise.
+     * - Filters: `name` (partial match, commas included), `mine` (0/1, the viewer's categories) and `validated` (0/1).
      * - Sorts: `created_at` and `name`. Newest first by default.
      * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one category at a time.
      *
      * @return LengthAwarePaginator<int, Category>
      */
-    public function paginate(int $perPage = 15, ?User $ownedBy = null): LengthAwarePaginator
+    public function paginate(User $viewer, int $perPage = 15, bool $onlyOwned = false): LengthAwarePaginator
     {
         $categories = Category::query()->when(
-            $ownedBy,
-            fn (Builder $query, User $owner): Builder => $query->ownedBy($owner),
+            $onlyOwned,
+            fn (Builder $query): Builder => $query->ownedBy($viewer),
         );
 
         return QueryBuilder::for($categories)
@@ -34,7 +34,7 @@ final class CategoryRepository
                 AllowedFilter::partial('name')->delimiter(''),
                 AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
                     filter_var($value, FILTER_VALIDATE_BOOLEAN),
-                    fn (Builder $query): Builder => $query->ownedBy(auth()->user()),
+                    fn (Builder $query): Builder => $query->ownedBy($viewer),
                 )),
                 AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
                     ? $query->validated()
@@ -48,11 +48,6 @@ final class CategoryRepository
             )
             ->paginate($perPage)
             ->withQueryString();
-    }
-
-    public function find(int $id): ?Category
-    {
-        return Category::query()->find($id);
     }
 
     public function create(array $data): Category
