@@ -283,7 +283,11 @@ Each feature ships with its tests.
   - Both password checks share a `throttle:current-password` limiter (5/min per user), so a stolen token can't guess the password at the API rate.
 - [X] **CORS:** run `php artisan config:publish cors` and read `allowed_origins` from `CORS_ALLOWED_ORIGINS`.
   - The variable takes a comma-separated list, and spaces around the commas are trimmed. It defaults to `*`: the API uses Bearer tokens instead of cookies (`supports_credentials` stays `false`), so another origin can only send a token it already holds.
-- [ ] **Password Recovery:** password should be recoverable without UI.
+- [X] **Password Recovery:** password should be recoverable without UI. `POST /auth/forgot-password` and `POST /auth/reset-password`, through Laravel's password broker.
+  - There is no page to link to, so `ResetPassword::toMailUsing()` mails the token itself and the endpoint to send it to. With `MAIL_MAILER=log`, the token lands in `storage/logs/laravel.log`.
+  - Neither endpoint reveals which emails have an account. `forgot-password` always returns `204`, and `reset-password` gives the same `422` on `token` for an unknown email and a wrong or expired token.
+  - A reset revokes every access token and returns `204`, so every device logs in again with the new password.
+  - Both endpoints share a `throttle:password-reset` limiter (5/min per IP), on top of the broker's one token per email a minute.
 
 ### Phase 5: Docs, CI & guardrails
 
@@ -334,6 +338,8 @@ All endpoints use the `/api/v1` prefix. `{resource}` is `authors`, `categories` 
 |---|---|---|
 | `POST` | `/auth/register` | guest (`throttle:register`) |
 | `POST` | `/auth/login` | guest (`throttle:login`) |
+| `POST` | `/auth/forgot-password` | guest (`throttle:password-reset`) |
+| `POST` | `/auth/reset-password` | guest (`throttle:password-reset`) |
 | `POST` | `/auth/logout` | user |
 | `POST` | `/auth/logout-all` | user |
 | `GET` | `/auth/user` | user |

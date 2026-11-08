@@ -3,6 +3,7 @@
 use App\Models\Author;
 use App\Models\Quote;
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Support\Facades\Http;
@@ -37,6 +38,31 @@ describe('rate limiting', function () {
         ]);
 
         $response->assertTooManyRequests();
+    });
+
+    it('shares 5 requests a minute per IP between requesting a reset token and resetting the password', function () {
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson(route('auth.password.forgot'), ['email' => "user{$attempt}@example.com"]);
+        }
+
+        $response = $this->postJson(route('auth.password.reset'), [
+            'token' => 'wrong-token',
+            'email' => 'user6@example.com',
+            'password' => 'new-secret',
+            'password_confirmation' => 'new-secret',
+        ]);
+
+        $response->assertTooManyRequests();
+    });
+});
+
+describe('password reset mail', function () {
+    it('carries the token and the reset endpoint instead of a link to a page', function () {
+        $mail = (new ResetPassword('plain-token'))->toMail(User::factory()->make());
+
+        expect($mail->actionUrl)->toBeNull()
+            ->and($mail->introLines)->toContain('plain-token')
+            ->and((string) $mail->render())->toContain('plain-token', route('auth.password.reset'));
     });
 });
 

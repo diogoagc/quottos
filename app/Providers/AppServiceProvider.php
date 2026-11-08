@@ -2,10 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -31,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureCommands();
         $this->configureModels();
         $this->configurePasswordDefaults();
+        $this->configurePasswordResetMail();
         $this->configureRateLimiting();
     }
 
@@ -85,6 +89,29 @@ class AppServiceProvider extends ServiceProvider
          */
         RateLimiter::for('current-password', fn (Request $request): Limit => Limit::perMinute(5)
             ->by($request->user()?->id ?: $request->ip()));
+
+        /**
+         * Requesting and using a password reset token share one bucket per IP, like register, so a new email doesn't
+         * start a new bucket. The password broker already sends at most one token per email a minute.
+         */
+        RateLimiter::for('password-reset', fn (Request $request): Limit => Limit::perMinute(5)
+            ->by($request->ip()));
+    }
+
+    /**
+     * There is no page to reset the password on, so the reset mail carries the token and the endpoint to send it to,
+     * instead of a link to the `password.reset` route the framework expects.
+     */
+    protected function configurePasswordResetMail(): void
+    {
+        ResetPassword::toMailUsing(fn (User $user, string $token): MailMessage => (new MailMessage)
+            ->subject('Reset your password')
+            ->line('You are receiving this email because we received a password reset request for your account.')
+            ->line('Your password reset token is:')
+            ->line($token)
+            ->line('Send it with your email, a new password and its confirmation to POST '.route('auth.password.reset').'.')
+            ->line('This password reset token will expire in '.config('auth.passwords.'.config('auth.defaults.passwords').'.expire').' minutes.')
+            ->line('If you did not request a password reset, no further action is required.'));
     }
 
     /**
