@@ -305,7 +305,7 @@ Each feature ships with its tests.
   - There are no `*Repository` classes, and services are only used by controllers and commands.
   - No `dd`, `dump` or `ray` calls.
 - [X] **GitHub Actions** (`.github/workflows/tests.yml`): PHP 8.5, `composer install`, then Pint `--test`, Larastan and Pest.
-- [ ] **Dependabot** for composer, npm and github-actions. This keeps your "always latest" rule without manual work.
+- [X] **Dependabot** for composer, npm and github-actions. This keeps your "always latest" rule without manual work.
 - [ ] Raise Larastan step by step (5 → 6 → … → max), fixing issues as you go.
 - [ ] Add an **API section to the README**:
   - the auth flow (register → token → `Authorization: Bearer`)
