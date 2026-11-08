@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\CategoryValidationController;
 use App\Http\Controllers\Api\V1\QuoteController;
 use App\Http\Controllers\Api\V1\QuoteValidationController;
 use App\Http\Controllers\Api\V1\RandomQuoteController;
+use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -33,5 +34,7 @@ Route::prefix('v1')->group(function () {
         Route::apiSingleton('authors.validation', AuthorValidationController::class)->creatable()->only(['store', 'destroy']);
         Route::apiSingleton('categories.validation', CategoryValidationController::class)->creatable()->only(['store', 'destroy']);
         Route::apiSingleton('quotes.validation', QuoteValidationController::class)->creatable()->only(['store', 'destroy']);
+
+        Route::apiResource('users', UserController::class)->except('store');
     });
 });

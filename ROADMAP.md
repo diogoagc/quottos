@@ -272,7 +272,11 @@ Each feature ships with its tests.
   - `UserResource` shows `email` and `is_admin` only when `UserPolicy@view` allows it (the account's owner or an admin), because anyone can include the creator of a public quote. The register and login controllers log the user in for that request with `Auth::setUser()`, so they still show them.
 - [X] Add a **public, throttled `GET /api/v1/quotes/random`** that returns `QuoteResource` with the author and categories. Optionally support `filter[category]`.
 - [X] **Moderation:** add `POST` and `DELETE /api/v1/{authors|categories|quotes}/{id}/validation` behind a `validate` policy ability. It returns `false` for normal users, and `before()` lets admins through.
-- [ ] **Admin user management:** `GET`, `PATCH` and `DELETE /api/v1/users[/{user}]`, admin only. Toggle `is_admin` with `forceFill()`, and never allow removing the last admin.
+- [X] **Admin user management:** `GET`, `PATCH` and `DELETE /api/v1/users[/{user}]`, admin only. Toggle `is_admin` with `forceFill()`, and never allow removing the last admin.
+  - `UserPolicy` adds `viewAny`, `update` and `delete`. They return `false`, and `before()` lets admins through. `GET /users/{user}` reuses `view`, so a user can also fetch their own account there.
+  - `PATCH` takes `name`, `email` (lowercased, unique) and `is_admin`. The list filters by `name`, `email` and `admin`, and sorts by `created_at`, `name` and `email`.
+  - Demoting or deleting the last admin returns `409` (`LastAdminException`). The admin rows are locked first, so two admins removing each other at the same time can't both succeed.
+  - Deleting a user revokes their tokens. Their authors, categories and quotes stay, with `created_by` set to null.
 - [ ] **Profile (optional):** `PATCH /auth/user`, `PUT /auth/password` (revokes the other tokens), `DELETE /auth/user` and `POST /auth/logout-all`.
 - [ ] **CORS:** run `php artisan config:publish cors` and read `allowed_origins` from `CORS_ALLOWED_ORIGINS`.
 - [ ] **Password Recovery:** password should be recoverable without UI.
