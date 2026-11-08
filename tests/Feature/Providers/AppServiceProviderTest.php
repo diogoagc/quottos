@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Sanctum\Sanctum;
 
@@ -19,6 +20,62 @@ describe('api docs', function () {
         $response = $this->get(route('scramble.docs.ui'));
 
         $response->assertOk();
+    });
+
+    it('documents every error response as JSON:API error objects', function () {
+        config(['scramble.cache.store' => 'array']);
+
+        $document = $this->getJson(route('scramble.docs.document'))->json();
+
+        $errorContents = collect($document['paths'])
+            ->flatMap(fn (array $operations): array => array_values($operations))
+            ->flatMap(fn (array $operation): array => collect($operation['responses'])
+                ->filter(fn (array $response, int|string $code): bool => (int) $code >= 400)
+                ->map(fn (array $response): array => isset($response['$ref'])
+                    ? data_get($document, str_replace('/', '.', Str::after($response['$ref'], '#/')))['content']
+                    : $response['content'])
+                ->values()
+                ->all())
+            ->unique()
+            ->values()
+            ->all();
+
+        expect($errorContents)->toBe([
+            ['application/vnd.api+json' => ['schema' => ['$ref' => '#/components/schemas/JsonApiErrors']]],
+        ]);
+        expect($document['components']['schemas']['JsonApiErrors']['properties']['errors']['items']['required'])
+            ->toBe(['status', 'title', 'detail']);
+    });
+
+    it('documents a 429 with a Retry-After header on every operation', function () {
+        config(['scramble.cache.store' => 'array']);
+
+        $document = $this->getJson(route('scramble.docs.document'))->json();
+
+        $retryAfterHeaders = collect($document['paths'])
+            ->flatMap(fn (array $operations): array => array_values($operations))
+            ->map(fn (array $operation): ?array => $operation['responses']['429']['headers']['Retry-After'] ?? null);
+
+        expect($retryAfterHeaders)->not->toBeEmpty()->each->toBeArray();
+    });
+
+    it('documents a 400 on the lists whose filters and sorts are checked, and only there', function () {
+        config(['scramble.cache.store' => 'array']);
+
+        $response = $this->getJson(route('scramble.docs.document'));
+
+        expect($response->json('paths./quotes.get.responses'))->toHaveKey('400');
+        expect($response->json('paths./quotes/random.get.responses'))->toHaveKey('400');
+        expect($response->json('paths./quotes/{quote}.get.responses'))->not->toHaveKey('400');
+    });
+
+    it('documents the password of DELETE /auth/user in the JSON body, not in the query', function () {
+        config(['scramble.cache.store' => 'array']);
+
+        $response = $this->getJson(route('scramble.docs.document'));
+
+        expect($response->json('paths./auth/user.delete.requestBody.content.application/json.schema.required'))->toBe(['password']);
+        expect(collect($response->json('paths./auth/user.delete.parameters'))->pluck('name'))->not->toContain('password');
     });
 });
 

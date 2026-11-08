@@ -175,6 +175,8 @@ describe('index', function () {
 
         $response->assertUnprocessable()->assertJsonApiValidationErrors([$field => $message]);
     })->with([
+        'page below 1' => [['page' => 0], 'page', 'The page field must be at least 1.'],
+        'page that is not an integer' => [['page' => 'abc'], 'page', 'The page field must be an integer.'],
         'author that is not a UUID' => [['filter' => ['author' => 'abc']], 'filter.author', 'The filter.author field must be a valid UUID.'],
         'category that is not a UUID' => [['filter' => ['category' => 'abc']], 'filter.category', 'The filter.category field must be a valid UUID.'],
         'mine that is not a boolean' => [['filter' => ['mine' => 'maybe']], 'filter.mine', 'The selected filter.mine is invalid.'],

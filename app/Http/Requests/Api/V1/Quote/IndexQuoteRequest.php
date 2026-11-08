@@ -26,14 +26,24 @@ final class IndexQuoteRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** The page to return, starting at 1. */
+            'page' => ['sometimes', 'integer', 'min:1'],
+            /** The number of quotes per page: 15 by default, 100 at most. */
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'filter' => ['sometimes', 'array'],
+            /** Keep the quotes of this author id. */
             'filter.author' => ['sometimes', 'uuid'],
+            /** Keep the quotes in this category id. */
             'filter.category' => ['sometimes', 'uuid'],
+            /** `1` keeps only your own quotes. Also takes `true`/`false`. */
             'filter.mine' => ['sometimes', 'in:0,1,true,false'],
+            /** `1` keeps the validated quotes, `0` the others. Also takes `true`/`false`. */
             'filter.validated' => ['sometimes', 'in:0,1,true,false'],
+            /** Keep the quotes whose content contains this text, ignoring case. */
             'filter.search' => ['sometimes', 'string', 'max:255'],
+            /** Comma-separated fields to sort by: `created_at`, `content`. Prefix a field with `-` to sort in descending order. Newest first by default. */
             'sort' => ['sometimes', 'string'],
+            /** Comma-separated relationships to add to `included`: `author`, `categories`, `creator`. */
             'include' => ['sometimes', 'string'],
         ];
     }

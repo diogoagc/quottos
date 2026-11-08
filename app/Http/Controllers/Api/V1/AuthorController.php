@@ -38,6 +38,7 @@ final class AuthorController extends Controller
     {
         $author = $this->authorService->create($request->payload());
 
+        /** @status 201 */
         return new AuthorResource($author);
     }
 

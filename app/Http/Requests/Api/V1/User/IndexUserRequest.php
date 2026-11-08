@@ -26,11 +26,18 @@ final class IndexUserRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** The page to return, starting at 1. */
+            'page' => ['sometimes', 'integer', 'min:1'],
+            /** The number of users per page: 15 by default, 100 at most. */
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'filter' => ['sometimes', 'array'],
+            /** Keep the users whose name contains this text, ignoring case. */
             'filter.name' => ['sometimes', 'string', 'max:255'],
+            /** Keep the users whose email contains this text, ignoring case. */
             'filter.email' => ['sometimes', 'string', 'max:255'],
+            /** `1` keeps the admins, `0` the regular users. Also takes `true`/`false`. */
             'filter.admin' => ['sometimes', 'in:0,1,true,false'],
+            /** Comma-separated fields to sort by: `created_at`, `name`, `email`. Prefix a field with `-` to sort in descending order. Newest first by default. */
             'sort' => ['sometimes', 'string'],
         ];
     }

@@ -26,12 +26,20 @@ final class IndexAuthorRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** The page to return, starting at 1. */
+            'page' => ['sometimes', 'integer', 'min:1'],
+            /** The number of authors per page: 15 by default, 100 at most. */
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'filter' => ['sometimes', 'array'],
+            /** Keep the authors whose name contains this text, ignoring case. */
             'filter.name' => ['sometimes', 'string', 'max:255'],
+            /** `1` keeps only your own authors (useful for admins). Also takes `true`/`false`. */
             'filter.mine' => ['sometimes', 'in:0,1,true,false'],
+            /** `1` keeps the validated authors, `0` the others. Also takes `true`/`false`. */
             'filter.validated' => ['sometimes', 'in:0,1,true,false'],
+            /** Comma-separated fields to sort by: `created_at`, `name`. Prefix a field with `-` to sort in descending order. Newest first by default. */
             'sort' => ['sometimes', 'string'],
+            /** Comma-separated relationships to add to `included`: `quotes`, `creator`. */
             'include' => ['sometimes', 'string'],
         ];
     }

@@ -30,6 +30,7 @@ final class RandomQuoteRequest extends FormRequest
     {
         return [
             'filter' => ['sometimes', 'array'],
+            /** Pick the quote among the quotes in this category id. */
             'filter.category' => ['sometimes', 'uuid'],
         ];
     }

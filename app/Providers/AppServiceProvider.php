@@ -3,6 +3,19 @@
 namespace App\Providers;
 
 use App\Models\User;
+use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\Generator\Header;
+use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\Operation;
+use Dedoc\Scramble\Support\Generator\Parameter;
+use Dedoc\Scramble\Support\Generator\Path;
+use Dedoc\Scramble\Support\Generator\RequestBodyObject;
+use Dedoc\Scramble\Support\Generator\Response;
+use Dedoc\Scramble\Support\Generator\Schema;
+use Dedoc\Scramble\Support\Generator\Types\ArrayType;
+use Dedoc\Scramble\Support\Generator\Types\IntegerType;
+use Dedoc\Scramble\Support\Generator\Types\ObjectType;
+use Dedoc\Scramble\Support\Generator\Types\StringType;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
@@ -43,10 +56,86 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Let anyone, guests included, read the API docs at `/docs/api` in every environment, so the landing page can link
      * to them. They only describe endpoints the API already exposes. Locally, Scramble lets everyone in without the gate.
+     *
+     * Scramble assumes Laravel's error format and doesn't know about rate limits or Spatie Query Builder, so the
+     * generated document is adjusted to what the API really answers.
      */
     protected function configureApiDocs(): void
     {
         Gate::define('viewApiDocs', fn (?User $user): bool => true);
+
+        Scramble::configure()
+            ->withOperationTransformers($this->documentOperation(...))
+            ->withDocumentTransformers($this->documentJsonApiErrors(...));
+    }
+
+    /**
+     * Add the responses Scramble can't infer to an operation, and move the fields of a DELETE into its body.
+     *
+     * - Every API route is rate limited, so every operation can answer 429.
+     * - A list that takes `filter[…]` or `sort` answers 400 for a name its Query Builder doesn't allow.
+     * - Scramble documents the fields of a DELETE as query parameters, but `DELETE /auth/user` reads the password from
+     *   the JSON body, which keeps it out of URLs and logs.
+     */
+    protected function documentOperation(Operation $operation): void
+    {
+        $queryParameters = collect($operation->parameters)
+            ->filter(fn (mixed $parameter): bool => $parameter instanceof Parameter && $parameter->in === 'query');
+
+        if ($queryParameters->contains(fn (Parameter $parameter): bool => $parameter->name === 'sort' || Str::startsWith($parameter->name, 'filter['))) {
+            $operation->addResponse(Response::make(400)
+                ->setDescription('The query asks for a filter, sort or include that isn\'t allowed.'));
+        }
+
+        $operation->addResponse(Response::make(429)
+            ->setDescription('Too many requests.')
+            ->addHeader('Retry-After', new Header(
+                description: 'The number of seconds to wait before trying again.',
+                schema: Schema::fromType(new IntegerType),
+            )));
+
+        if ($operation->method === 'delete' && $queryParameters->isNotEmpty()) {
+            $operation->parameters = collect($operation->parameters)
+                ->reject(fn (mixed $parameter): bool => $parameter instanceof Parameter && $parameter->in === 'query')
+                ->values()
+                ->all();
+
+            $operation->addRequestBodyObject(RequestBodyObject::make()
+                ->setContent('application/json', Schema::createFromParameters($queryParameters->values()->all())));
+        }
+    }
+
+    /**
+     * Describe every error response with the JSON:API error objects that `bootstrap/app.php` renders, instead of the
+     * `{message, errors}` format Scramble assumes.
+     */
+    protected function documentJsonApiErrors(OpenApi $openApi): void
+    {
+        $errorObject = (new ObjectType)
+            ->addProperty('status', (new StringType)->setDescription('The HTTP status code, e.g. `422`.'))
+            ->addProperty('title', (new StringType)->setDescription('The HTTP status text, e.g. `Unprocessable Content`.'))
+            ->addProperty('detail', (new StringType)->setDescription('What went wrong. Every 404 says `Resource not found.`'))
+            ->addProperty('source', (new ObjectType)
+                ->addProperty('pointer', (new StringType)->setDescription('A body field as a JSON pointer, e.g. `/categories/0`.'))
+                ->addProperty('parameter', (new StringType)->setDescription('A query parameter of a GET request, e.g. `filter[category]`.'))
+                ->setDescription('The field that failed validation, on 422 errors only.'))
+            ->addProperty('meta', (new ObjectType)->setDescription('The exception, file, line and trace, only when `APP_DEBUG` is on.'))
+            ->setRequired(['status', 'title', 'detail']);
+
+        $errors = $openApi->components->addSchema('JsonApiErrors', Schema::fromType((new ObjectType)
+            ->addProperty('errors', (new ArrayType)->setItems($errorObject))
+            ->setRequired(['errors'])));
+
+        collect($openApi->components->responses)
+            ->values()
+            ->merge(collect($openApi->paths)
+                ->flatMap(fn (Path $path): array => array_values($path->operations))
+                ->flatMap(fn (Operation $operation): array => $operation->responses ?? []))
+            ->filter(fn (mixed $response): bool => $response instanceof Response && (int) $response->code >= 400)
+            ->each(function (Response $response) use ($errors): void {
+                $response->content = [];
+                $response->setContent('application/vnd.api+json', $errors);
+            });
     }
 
     /**

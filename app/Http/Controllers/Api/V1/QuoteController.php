@@ -40,6 +40,7 @@ final class QuoteController extends Controller
     {
         $quote = $this->quoteService->create($request->payload());
 
+        /** @status 201 */
         return new QuoteResource($quote);
     }
 

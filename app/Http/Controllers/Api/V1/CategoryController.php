@@ -38,6 +38,7 @@ final class CategoryController extends Controller
     {
         $category = $this->categoryService->create($request->payload());
 
+        /** @status 201 */
         return new CategoryResource($category);
     }
 

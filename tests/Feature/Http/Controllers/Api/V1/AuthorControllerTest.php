@@ -149,6 +149,8 @@ describe('index', function () {
 
         $response->assertUnprocessable()->assertJsonApiValidationErrors([$field => $message]);
     })->with([
+        'page below 1' => [['page' => 0], 'page', 'The page field must be at least 1.'],
+        'page that is not an integer' => [['page' => 'abc'], 'page', 'The page field must be an integer.'],
         'name longer than 255 characters' => [['filter' => ['name' => str_repeat('a', 256)]], 'filter.name', 'The filter.name field must not be greater than 255 characters.'],
         'mine that is not a boolean' => [['filter' => ['mine' => 'maybe']], 'filter.mine', 'The selected filter.mine is invalid.'],
         'validated that is not a boolean' => [['filter' => ['validated' => 'maybe']], 'filter.validated', 'The selected filter.validated is invalid.'],

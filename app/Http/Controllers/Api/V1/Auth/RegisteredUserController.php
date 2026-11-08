@@ -26,6 +26,7 @@ final class RegisteredUserController extends Controller
 
         Auth::setUser($result['user']);
 
+        /** @status 201 */
         return (new UserResource($result['user']))->withToken($result['token']);
     }
 }
