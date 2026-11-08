@@ -3,6 +3,7 @@
 use App\Models\Author;
 use App\Models\Category;
 use App\Models\Quote;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 describe('index', function () {
@@ -129,7 +130,7 @@ describe('index', function () {
 
         $response = $this->getJson(route('quotes.index', ['include' => 'author,categories,creator']));
 
-        $response->assertOk()->assertJsonCount(6, 'included');
+        $response->assertOk()->assertJsonCount(9, 'included');
         expect(DB::getQueryLog())->toHaveCount(5);
     });
 
@@ -192,6 +193,7 @@ describe('show', function () {
     });
 
     it('returns a quote created by another user', function () {
+        $this->travelTo('2026-01-01 10:00:00');
         actingAsUser();
         $quote = Quote::factory()->create(['content' => 'To be, or not to be.']);
 
@@ -199,7 +201,50 @@ describe('show', function () {
 
         $response->assertOk()
             ->assertJsonPath('data.id', (string) $quote->id)
-            ->assertJsonPath('data.attributes', ['content' => 'To be, or not to be.']);
+            ->assertJsonPath('data.attributes', [
+                'content' => 'To be, or not to be.',
+                'is_validated' => false,
+                'created_at' => '2026-01-01T10:00:00.000000Z',
+                'updated_at' => '2026-01-01T10:00:00.000000Z',
+            ]);
+    });
+
+    it('marks a validated quote as validated', function () {
+        actingAsUser();
+        $quote = Quote::factory()->validated()->create();
+
+        $response = $this->getJson(route('quotes.show', $quote));
+
+        $response->assertOk()->assertJsonPath('data.attributes.is_validated', true);
+    });
+
+    it('includes the creator without their email or admin flag for another user', function () {
+        $this->travelTo('2026-01-01 10:00:00');
+        actingAsUser();
+        $creator = User::factory()->create(['name' => 'Jane Doe']);
+        $quote = Quote::factory()->for($creator, 'creator')->create();
+
+        $response = $this->getJson(route('quotes.show', [$quote, 'include' => 'creator']));
+
+        $response->assertOk()
+            ->assertJsonPath('data.relationships.creator.data', ['id' => (string) $creator->id, 'type' => 'users'])
+            ->assertJsonPath('included.0.attributes', [
+                'name' => 'Jane Doe',
+                'created_at' => '2026-01-01T10:00:00.000000Z',
+                'updated_at' => '2026-01-01T10:00:00.000000Z',
+            ]);
+    });
+
+    it('includes the creator with their email and admin flag for an admin', function () {
+        actingAsAdmin();
+        $creator = User::factory()->create(['email' => 'jane@example.com']);
+        $quote = Quote::factory()->for($creator, 'creator')->create();
+
+        $response = $this->getJson(route('quotes.show', [$quote, 'include' => 'creator']));
+
+        $response->assertOk()
+            ->assertJsonPath('included.0.attributes.email', 'jane@example.com')
+            ->assertJsonPath('included.0.attributes.is_admin', false);
     });
 
     it('includes the author when it is requested', function () {

@@ -8,6 +8,7 @@ use App\Http\Resources\UserResource;
 use App\Services\Auth\AuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
 final class AccessTokenController extends Controller
@@ -19,11 +20,15 @@ final class AccessTokenController extends Controller
     /**
      * Log in: check the credentials and issue a new access token.
      *
+     * The user is logged in for this request only, without a session, so the response shows them their own account.
+     *
      * @throws ValidationException
      */
     public function store(LoginRequest $request): UserResource
     {
         $result = $this->authService->login($request->validated());
+
+        Auth::setUser($result['user']);
 
         return (new UserResource($result['user']))->withToken($result['token']);
     }

@@ -10,6 +10,7 @@ describe('store', function () {
 
         $response->assertOk()
             ->assertJsonPath('data.id', (string) $user->id)
+            ->assertJsonPath('data.attributes.email', 'jane@example.com')
             ->assertJsonPath('meta.token_type', 'Bearer');
         expect($user->tokens()->count())->toBe(1);
     });

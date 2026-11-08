@@ -2,27 +2,42 @@
 
 namespace App\Http\Resources;
 
+use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\JsonApi\JsonApiResource;
 
+/**
+ * @property User $resource
+ */
 class UserResource extends JsonApiResource
 {
-    /**
-     * The resource's attributes.
-     */
-    public $attributes = [
-        'name',
-        'email',
-        'is_admin',
-        'created_at',
-        'updated_at',
-    ];
-
     /**
      * The resource's relationships.
      */
     public $relationships = [
         // ...
     ];
+
+    /**
+     * The resource's attributes.
+     *
+     * Every user can see who created a quote, so the email and the admin flag are only shown
+     * when UserPolicy lets the request's user view this account.
+     *
+     * @return array<int|string, mixed>
+     */
+    public function toAttributes(Request $request): array
+    {
+        $canViewAccount = (bool) $request->user()?->can('view', $this->resource);
+
+        return [
+            'name',
+            'email' => $this->when($canViewAccount, fn (): string => $this->resource->email),
+            'is_admin' => $this->when($canViewAccount, fn (): bool => $this->resource->isAdmin()),
+            'created_at',
+            'updated_at',
+        ];
+    }
 
     /**
      * Add the plain-text access token to the response's `meta`, so the client can send it as a Bearer token.

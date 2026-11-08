@@ -266,9 +266,10 @@ Each feature ships with its tests.
     - authors and categories: `quotes`, `creator`
   - The includes are eager-loaded, which **fixes B9**.
 - [X] Make author and category names **unique per owner, ignoring case**: the `UniqueNameForOwner` rule on store and update (ignoring the record being renamed), backed by a unique `(created_by, lower(name))` index. `Rule::unique()` can't ignore case. Quotes only accept their creator's authors and categories (`Rule::exists()->where('created_by', …)`).
-- [ ] **Resources:**
-  - All three: add `created_at`, `updated_at`, `is_validated` and the `creator` relationship.
+- [X] **Resources:**
+  - All three: add `created_at`, `updated_at`, `is_validated` (from `HasValidator::isValidated()`) and the `creator` relationship (from `HasCreator`).
   - Authors and categories: add the `quotes` relationship.
+  - `UserResource` shows `email` and `is_admin` only when `UserPolicy@view` allows it (the account's owner or an admin), because anyone can include the creator of a public quote. The register and login controllers log the user in for that request with `Auth::setUser()`, so they still show them.
 - [ ] Add a **public, throttled `GET /api/v1/quotes/random`** that returns `QuoteResource` with the author and categories. Optionally support `filter[category]`.
 - [ ] **Moderation:** add `POST` and `DELETE /api/v1/{authors|categories|quotes}/{id}/validation` behind a `validate` policy ability. It returns `false` for normal users, and `before()` lets admins through.
 - [ ] **Admin user management:** `GET`, `PATCH` and `DELETE /api/v1/users[/{user}]`, admin only. Toggle `is_admin` with `forceFill()`, and never allow removing the last admin.

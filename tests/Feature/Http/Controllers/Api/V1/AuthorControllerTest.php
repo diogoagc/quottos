@@ -165,6 +165,7 @@ describe('show', function () {
     });
 
     it('returns an author the user owns', function () {
+        $this->travelTo('2026-01-01 10:00:00');
         $user = actingAsUser();
         $author = Author::factory()->for($user, 'creator')->create(['name' => 'Albert Einstein']);
 
@@ -172,7 +173,35 @@ describe('show', function () {
 
         $response->assertOk()
             ->assertJsonPath('data.id', (string) $author->id)
-            ->assertJsonPath('data.attributes', ['name' => 'Albert Einstein', 'slug' => 'albert-einstein']);
+            ->assertJsonPath('data.attributes', [
+                'name' => 'Albert Einstein',
+                'slug' => 'albert-einstein',
+                'is_validated' => false,
+                'created_at' => '2026-01-01T10:00:00.000000Z',
+                'updated_at' => '2026-01-01T10:00:00.000000Z',
+            ]);
+    });
+
+    it('marks a validated author as validated', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->validated()->create();
+
+        $response = $this->getJson(route('authors.show', $author));
+
+        $response->assertOk()->assertJsonPath('data.attributes.is_validated', true);
+    });
+
+    it('includes the quotes and the creator when they are requested', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+        $quote = Quote::factory()->for($author)->for($user, 'creator')->create();
+
+        $response = $this->getJson(route('authors.show', [$author, 'include' => 'quotes,creator']));
+
+        $response->assertOk()
+            ->assertJsonPath('data.relationships.quotes.data', [['id' => (string) $quote->id, 'type' => 'quotes']])
+            ->assertJsonPath('data.relationships.creator.data', ['id' => (string) $user->id, 'type' => 'users'])
+            ->assertJsonCount(2, 'included');
     });
 
     it('returns 404 when the author belongs to another user', function () {

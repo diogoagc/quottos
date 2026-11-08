@@ -165,6 +165,7 @@ describe('show', function () {
     });
 
     it('returns a category the user owns', function () {
+        $this->travelTo('2026-01-01 10:00:00');
         $user = actingAsUser();
         $category = Category::factory()->for($user, 'creator')->create(['name' => 'Science Fiction']);
 
@@ -172,7 +173,35 @@ describe('show', function () {
 
         $response->assertOk()
             ->assertJsonPath('data.id', (string) $category->id)
-            ->assertJsonPath('data.attributes', ['name' => 'Science Fiction', 'slug' => 'science-fiction']);
+            ->assertJsonPath('data.attributes', [
+                'name' => 'Science Fiction',
+                'slug' => 'science-fiction',
+                'is_validated' => false,
+                'created_at' => '2026-01-01T10:00:00.000000Z',
+                'updated_at' => '2026-01-01T10:00:00.000000Z',
+            ]);
+    });
+
+    it('marks a validated category as validated', function () {
+        $user = actingAsUser();
+        $category = Category::factory()->for($user, 'creator')->validated()->create();
+
+        $response = $this->getJson(route('categories.show', $category));
+
+        $response->assertOk()->assertJsonPath('data.attributes.is_validated', true);
+    });
+
+    it('includes the quotes and the creator when they are requested', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create();
+        $category = Category::factory()->for($user, 'creator')->hasAttached($quote)->create();
+
+        $response = $this->getJson(route('categories.show', [$category, 'include' => 'quotes,creator']));
+
+        $response->assertOk()
+            ->assertJsonPath('data.relationships.quotes.data', [['id' => (string) $quote->id, 'type' => 'quotes']])
+            ->assertJsonPath('data.relationships.creator.data', ['id' => (string) $user->id, 'type' => 'users'])
+            ->assertJsonCount(2, 'included');
     });
 
     it('returns 404 when the category belongs to another user', function () {
