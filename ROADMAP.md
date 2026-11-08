@@ -313,7 +313,7 @@ Each feature ships with its tests.
   - `filter`, `sort`, `include` and `page`
   - the error format
   - a link to `/docs/api`
-- [ ] Run Boost's **`/infer-conventions`** skill to record the final conventions in `.ai/rules`, so Claude and Copilot follow them.
+- [X] Run Boost's **`/infer-conventions`** skill to record the final conventions in `.ai/rules`, so Claude and Copilot follow them.
 
 ### Phase 6: Minimal UI (optional, last)
 
