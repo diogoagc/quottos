@@ -403,6 +403,16 @@ describe('destroy', function () {
         $this->assertModelMissing($category);
     });
 
+    it('lets an admin delete the category of another user', function () {
+        actingAsAdmin();
+        $category = Category::factory()->create();
+
+        $response = $this->deleteJson(route('categories.destroy', $category));
+
+        $response->assertNoContent();
+        $this->assertModelMissing($category);
+    });
+
     it('returns 404 when the category belongs to another user', function () {
         actingAsUser();
         $category = Category::factory()->create();

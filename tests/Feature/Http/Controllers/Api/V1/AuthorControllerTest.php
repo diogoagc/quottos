@@ -403,6 +403,16 @@ describe('destroy', function () {
         $this->assertModelMissing($author);
     });
 
+    it('lets an admin delete the author of another user', function () {
+        actingAsAdmin();
+        $author = Author::factory()->create();
+
+        $response = $this->deleteJson(route('authors.destroy', $author));
+
+        $response->assertNoContent();
+        $this->assertModelMissing($author);
+    });
+
     it('returns 404 when the author belongs to another user', function () {
         actingAsUser();
         $author = Author::factory()->create();

@@ -296,6 +296,16 @@ describe('update', function () {
         expect($user->fresh()->isAdmin())->toBeFalse();
     });
 
+    it('returns 403 when a regular user updates another user', function () {
+        actingAsUser();
+        $otherUser = User::factory()->create(['name' => 'Ada Lovelace']);
+
+        $response = $this->patchJson(route('users.update', $otherUser), ['name' => 'Someone Else']);
+
+        $response->assertForbidden();
+        expect($otherUser->fresh()->name)->toBe('Ada Lovelace');
+    });
+
     it('returns 404 when the user does not exist', function () {
         actingAsAdmin();
 
@@ -394,6 +404,16 @@ describe('destroy', function () {
 
         $response->assertForbidden();
         $this->assertModelExists($user);
+    });
+
+    it('returns 403 when a regular user deletes another user', function () {
+        actingAsUser();
+        $otherUser = User::factory()->create();
+
+        $response = $this->deleteJson(route('users.destroy', $otherUser));
+
+        $response->assertForbidden();
+        $this->assertModelExists($otherUser);
     });
 
     it('returns 404 when the user does not exist', function () {

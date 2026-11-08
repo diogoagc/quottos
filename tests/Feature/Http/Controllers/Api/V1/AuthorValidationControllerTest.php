@@ -40,6 +40,16 @@ describe('store', function () {
             ->validated_at->toEqual(now()->parse('2026-01-01 10:00:00'));
     });
 
+    it('returns 403 when the user owns the author but is not an admin', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+
+        $response = $this->postJson(route('authors.validation.store', $author));
+
+        $response->assertForbidden();
+        expect($author->fresh()->isValidated())->toBeFalse();
+    });
+
     it('returns 404 when the author belongs to another user', function () {
         actingAsUser();
         $author = Author::factory()->create();
@@ -79,6 +89,16 @@ describe('destroy', function () {
         expect($author->fresh())
             ->validated_by->toBeNull()
             ->validated_at->toBeNull();
+    });
+
+    it('returns 403 when the user owns the author but is not an admin', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->validated()->create();
+
+        $response = $this->deleteJson(route('authors.validation.destroy', $author));
+
+        $response->assertForbidden();
+        expect($author->fresh()->isValidated())->toBeTrue();
     });
 
     it('returns 404 when the author belongs to another user', function () {

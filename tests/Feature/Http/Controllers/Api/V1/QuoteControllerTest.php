@@ -445,6 +445,21 @@ describe('update', function () {
         expect($quote->fresh()->author_id)->toBe($ownersAuthor->id);
     });
 
+    it('lets an admin change the content and categories of another user\'s quote', function () {
+        actingAsAdmin();
+        $quote = Quote::factory()->hasAttached(Category::factory())->create(['content' => 'To be, or not to bee.']);
+        $ownersCategory = Category::factory()->for($quote->creator, 'creator')->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), [
+            'content' => 'To be, or not to be.',
+            'categories' => [$ownersCategory->id],
+        ]);
+
+        $response->assertOk()->assertJsonPath('data.attributes.content', 'To be, or not to be.');
+        expect($quote->fresh()->content)->toBe('To be, or not to be.');
+        expect($quote->categories()->pluck('categories.id')->all())->toBe([$ownersCategory->id]);
+    });
+
     it('returns 422 when an admin gives a quote one of the admin\'s own authors', function () {
         $admin = actingAsAdmin();
         $quote = Quote::factory()->create();
@@ -498,6 +513,16 @@ describe('destroy', function () {
     it('deletes a quote the user owns', function () {
         $user = actingAsUser();
         $quote = Quote::factory()->for($user, 'creator')->create();
+
+        $response = $this->deleteJson(route('quotes.destroy', $quote));
+
+        $response->assertNoContent();
+        $this->assertModelMissing($quote);
+    });
+
+    it('lets an admin delete the quote of another user', function () {
+        actingAsAdmin();
+        $quote = Quote::factory()->create();
 
         $response = $this->deleteJson(route('quotes.destroy', $quote));
 
