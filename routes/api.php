@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Auth\RegisteredUserController;
 use App\Http\Controllers\Api\V1\AuthorController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\QuoteController;
+use App\Http\Controllers\Api\V1\RandomQuoteController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -18,6 +19,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/user', [CurrentUserController::class, 'show'])->name('me');
         });
     });
+
+    Route::get('/quotes/random', [RandomQuoteController::class, 'show'])->name('quotes.random');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('authors', AuthorController::class);

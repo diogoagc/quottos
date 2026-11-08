@@ -32,6 +32,14 @@ final class QuotePolicy
     }
 
     /**
+     * Determine whether anyone, guests included, can get a random quote.
+     */
+    public function viewRandom(?User $user): bool
+    {
+        return true;
+    }
+
+    /**
      * Determine whether the user can create models.
      */
     public function create(User $user): bool

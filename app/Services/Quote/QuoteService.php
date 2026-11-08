@@ -7,6 +7,7 @@ use App\Dtos\Quote\UpdateQuoteDto;
 use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Spatie\QueryBuilder\AllowedFilter;
@@ -49,6 +50,23 @@ final class QuoteService
             )
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    /**
+     * Pick one quote at random using the request's `filter` query parameter.
+     *
+     * - Filters: `category` (id) narrows the pick to the quotes in that category.
+     * - The author and categories are eager loaded, so the resource can always include them.
+     *
+     * @throws ModelNotFoundException<Quote> when no quote matches.
+     */
+    public function random(): Quote
+    {
+        return QueryBuilder::for(Quote::class)
+            ->allowedFilters(AllowedFilter::exact('category', 'categories.id'))
+            ->with(['author', 'categories'])
+            ->inRandomOrder()
+            ->firstOrFail();
     }
 
     public function create(StoreQuoteDto $payload): Quote

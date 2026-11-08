@@ -2,6 +2,7 @@
 
 use App\Models\Quote;
 use App\Models\User;
+use Illuminate\Support\Facades\Gate;
 
 it('lets any user list, view and create quotes', function () {
     $user = User::factory()->create();
@@ -10,6 +11,13 @@ it('lets any user list, view and create quotes', function () {
     expect($user->can('viewAny', Quote::class))->toBeTrue();
     expect($user->can('view', $quote))->toBeTrue();
     expect($user->can('create', Quote::class))->toBeTrue();
+});
+
+it('lets a guest and any user get a random quote', function () {
+    $user = User::factory()->create();
+
+    expect(Gate::forUser(null)->allows('viewRandom', Quote::class))->toBeTrue();
+    expect($user->can('viewRandom', Quote::class))->toBeTrue();
 });
 
 it('lets the owner update and delete their quote', function (string $ability) {
