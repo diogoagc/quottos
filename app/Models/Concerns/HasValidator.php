@@ -10,12 +10,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 trait HasValidator
 {
     /**
-     * Cast the validator columns to their native types.
+     * Cast the validation timestamp to a date.
      */
     protected function initializeHasValidator(): void
     {
         $this->mergeCasts([
-            static::validatorIdColumn() => 'integer',
             static::validatedAtColumn() => 'datetime',
         ]);
     }

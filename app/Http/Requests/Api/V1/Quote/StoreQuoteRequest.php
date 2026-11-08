@@ -31,12 +31,12 @@ final class StoreQuoteRequest extends FormRequest
             'content' => ['required', 'string'],
             'author_id' => [
                 'required',
-                'integer',
+                'uuid',
                 Rule::exists('authors', 'id')->where('created_by', $this->user()->id),
             ],
             'categories' => ['nullable', 'array'],
             'categories.*' => [
-                'integer',
+                'uuid',
                 Rule::exists('categories', 'id')->where('created_by', $this->user()->id),
             ],
         ];

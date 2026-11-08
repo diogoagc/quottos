@@ -33,12 +33,12 @@ final class UpdateQuoteRequest extends FormRequest
             'content' => ['sometimes', 'string'],
             'author_id' => [
                 'sometimes',
-                'integer',
+                'uuid',
                 Rule::exists('authors', 'id')->where('created_by', $ownerId),
             ],
             'categories' => ['sometimes', 'array'],
             'categories.*' => [
-                'integer',
+                'uuid',
                 Rule::exists('categories', 'id')->where('created_by', $ownerId),
             ],
         ];

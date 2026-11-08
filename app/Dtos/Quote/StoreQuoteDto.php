@@ -10,11 +10,11 @@ use Illuminate\Contracts\Support\Arrayable;
 final readonly class StoreQuoteDto implements Arrayable
 {
     /**
-     * @param  list<int>  $categories  category ids; [] when the field was missing, null or empty
+     * @param  list<string>  $categories  category ids; [] when the field was missing, null or empty
      */
     public function __construct(
         public string $content,
-        public int $authorId,
+        public string $authorId,
         public array $categories = [],
     ) {}
 
@@ -23,21 +23,21 @@ final readonly class StoreQuoteDto implements Arrayable
      *
      * Categories are always a list here, because a new quote has none to keep.
      *
-     * @param  array{content: string, author_id: int|string, categories?: array<int|string>|null}  $data
+     * @param  array{content: string, author_id: string, categories?: list<string>|null}  $data
      */
     public static function fromArray(array $data): self
     {
         return new self(
             content: $data['content'],
-            authorId: (int) $data['author_id'],
-            categories: array_map(intval(...), array_values($data['categories'] ?? [])),
+            authorId: $data['author_id'],
+            categories: array_values($data['categories'] ?? []),
         );
     }
 
     /**
      * Columns to persist. Categories are synced separately, so they're left out.
      *
-     * @return array{content: string, author_id: int}
+     * @return array{content: string, author_id: string}
      */
     public function toArray(): array
     {

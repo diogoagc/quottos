@@ -18,12 +18,12 @@ final class UniqueNameForOwner implements ValidationRule
 {
     /**
      * @param  class-string<Model>  $model  the model whose `name` must be unique per owner
-     * @param  int|null  $ownerId  the user who owns the record being created or renamed
+     * @param  string|null  $ownerId  the user who owns the record being created or renamed
      * @param  Model|null  $ignore  the record being renamed, so it doesn't clash with itself
      */
     public function __construct(
         private readonly string $model,
-        private readonly ?int $ownerId,
+        private readonly ?string $ownerId,
         private readonly ?Model $ignore = null,
     ) {}
 

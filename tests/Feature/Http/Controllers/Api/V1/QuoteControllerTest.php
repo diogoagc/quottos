@@ -5,6 +5,7 @@ use App\Models\Category;
 use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 describe('index', function () {
     it('returns 401 when no token is provided', function () {
@@ -174,8 +175,8 @@ describe('index', function () {
 
         $response->assertUnprocessable()->assertJsonValidationErrors([$field => $message]);
     })->with([
-        'author that is not an integer' => [['filter' => ['author' => 'abc']], 'filter.author', 'The filter.author field must be an integer.'],
-        'category that is not an integer' => [['filter' => ['category' => 'abc']], 'filter.category', 'The filter.category field must be an integer.'],
+        'author that is not a UUID' => [['filter' => ['author' => 'abc']], 'filter.author', 'The filter.author field must be a valid UUID.'],
+        'category that is not a UUID' => [['filter' => ['category' => 'abc']], 'filter.category', 'The filter.category field must be a valid UUID.'],
         'mine that is not a boolean' => [['filter' => ['mine' => 'maybe']], 'filter.mine', 'The selected filter.mine is invalid.'],
         'validated that is not a boolean' => [['filter' => ['validated' => 'maybe']], 'filter.validated', 'The selected filter.validated is invalid.'],
         'search longer than 255 characters' => [['filter' => ['search' => str_repeat('a', 256)]], 'filter.search', 'The filter.search field must not be greater than 255 characters.'],
@@ -260,7 +261,7 @@ describe('show', function () {
     it('returns 404 when the quote does not exist', function () {
         actingAsUser();
 
-        $response = $this->getJson(route('quotes.show', 999));
+        $response = $this->getJson(route('quotes.show', (string) Str::uuid7()));
 
         $response->assertNotFound();
     });
@@ -310,7 +311,7 @@ describe('store', function () {
     it('returns 422 when the author does not exist', function () {
         actingAsUser();
 
-        $response = $this->postJson(route('quotes.store'), ['content' => 'To be.', 'author_id' => 999]);
+        $response = $this->postJson(route('quotes.store'), ['content' => 'To be.', 'author_id' => (string) Str::uuid7()]);
 
         $response->assertUnprocessable()
             ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
@@ -335,7 +336,7 @@ describe('store', function () {
         $response = $this->postJson(route('quotes.store'), [
             'content' => 'To be.',
             'author_id' => $author->id,
-            'categories' => [999],
+            'categories' => [(string) Str::uuid7()],
         ]);
 
         $response->assertUnprocessable()
@@ -468,7 +469,7 @@ describe('update', function () {
     it('returns 404 when the quote does not exist', function () {
         actingAsUser();
 
-        $response = $this->patchJson(route('quotes.update', 999), ['content' => 'To be.']);
+        $response = $this->patchJson(route('quotes.update', (string) Str::uuid7()), ['content' => 'To be.']);
 
         $response->assertNotFound();
     });
@@ -477,7 +478,7 @@ describe('update', function () {
         $user = actingAsUser();
         $quote = Quote::factory()->for($user, 'creator')->create();
 
-        $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => 999]);
+        $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => (string) Str::uuid7()]);
 
         $response->assertUnprocessable()
             ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
@@ -517,7 +518,7 @@ describe('destroy', function () {
     it('returns 404 when the quote does not exist', function () {
         actingAsUser();
 
-        $response = $this->deleteJson(route('quotes.destroy', 999));
+        $response = $this->deleteJson(route('quotes.destroy', (string) Str::uuid7()));
 
         $response->assertNotFound();
     });

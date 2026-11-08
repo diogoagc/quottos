@@ -13,19 +13,19 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('authors', function (Blueprint $table) {
-            $table->id();
+            $table->uuid('id')->primary();
 
             $table->string('name');
             $table->string('slug');
 
-            $table->foreignId('validated_by')
+            $table->foreignUuid('validated_by')
                 ->nullable()
                 ->constrained('users')
                 ->nullOnDelete();
 
             $table->timestamp('validated_at')->nullable();
 
-            $table->foreignId('created_by')
+            $table->foreignUuid('created_by')
                 ->nullable()
                 ->constrained('users')
                 ->nullOnDelete();

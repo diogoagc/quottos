@@ -3,6 +3,7 @@
 use App\Models\Author;
 use App\Models\Quote;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 describe('index', function () {
     it('returns 401 when no token is provided', function () {
@@ -225,7 +226,7 @@ describe('show', function () {
     it('returns 404 when the author does not exist', function () {
         actingAsUser();
 
-        $response = $this->getJson(route('authors.show', 999));
+        $response = $this->getJson(route('authors.show', (string) Str::uuid7()));
 
         $response->assertNotFound();
     });
@@ -366,7 +367,7 @@ describe('update', function () {
     it('returns 404 when the author does not exist', function () {
         actingAsUser();
 
-        $response = $this->patchJson(route('authors.update', 999), ['name' => 'Albert Einstein']);
+        $response = $this->patchJson(route('authors.update', (string) Str::uuid7()), ['name' => 'Albert Einstein']);
 
         $response->assertNotFound();
     });
@@ -415,7 +416,7 @@ describe('destroy', function () {
     it('returns 404 when the author does not exist', function () {
         actingAsUser();
 
-        $response = $this->deleteJson(route('authors.destroy', 999));
+        $response = $this->deleteJson(route('authors.destroy', (string) Str::uuid7()));
 
         $response->assertNotFound();
     });

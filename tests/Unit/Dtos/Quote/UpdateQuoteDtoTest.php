@@ -1,12 +1,16 @@
 <?php
 
 use App\Dtos\Quote\UpdateQuoteDto;
+use Illuminate\Support\Str;
 
-it('casts the author and category ids to integers', function () {
-    $dto = UpdateQuoteDto::fromArray(['author_id' => '3', 'categories' => ['1', '2']]);
+it('keeps the author id and lists the category ids', function () {
+    $authorId = (string) Str::uuid7();
+    $categoryIds = [(string) Str::uuid7(), (string) Str::uuid7()];
 
-    expect($dto->authorId)->toBe(3);
-    expect($dto->categories)->toBe([1, 2]);
+    $dto = UpdateQuoteDto::fromArray(['author_id' => $authorId, 'categories' => [3 => $categoryIds[0], 7 => $categoryIds[1]]]);
+
+    expect($dto->authorId)->toBe($authorId);
+    expect($dto->categories)->toBe($categoryIds);
 });
 
 it('keeps the categories null when they were not sent', function () {
@@ -22,7 +26,7 @@ it('keeps an empty category list apart from a missing one', function () {
 });
 
 it('only persists the fields that were sent, without the categories', function () {
-    $dto = UpdateQuoteDto::fromArray(['content' => 'To be.', 'categories' => [1]]);
+    $dto = UpdateQuoteDto::fromArray(['content' => 'To be.', 'categories' => [(string) Str::uuid7()]]);
 
     expect($dto->toArray())->toBe(['content' => 'To be.']);
 });

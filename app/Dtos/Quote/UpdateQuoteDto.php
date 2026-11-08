@@ -13,14 +13,14 @@ final readonly class UpdateQuoteDto implements Arrayable
      * A null property means the field wasn't sent. The rules don't accept null,
      * so it never means "empty".
      *
-     * @param  list<int>|null  $categories  category ids:
-     *                                      - null  → not sent, keep the existing categories
-     *                                      - []    → remove all categories
-     *                                      - [ids] → sync to these categories
+     * @param  list<string>|null  $categories  category ids:
+     *                                         - null  → not sent, keep the existing categories
+     *                                         - []    → remove all categories
+     *                                         - [ids] → sync to these categories
      */
     public function __construct(
         public ?string $content = null,
-        public ?int $authorId = null,
+        public ?string $authorId = null,
         public ?array $categories = null,
     ) {}
 
@@ -29,15 +29,15 @@ final readonly class UpdateQuoteDto implements Arrayable
      *
      * Categories use array_key_exists() so that a sent [] (remove all) stays apart from a missing key (keep all).
      *
-     * @param  array{content?: string, author_id?: int|string, categories?: array<int|string>}  $data
+     * @param  array{content?: string, author_id?: string, categories?: list<string>}  $data
      */
     public static function fromArray(array $data): self
     {
         return new self(
             content: $data['content'] ?? null,
-            authorId: isset($data['author_id']) ? (int) $data['author_id'] : null,
+            authorId: $data['author_id'] ?? null,
             categories: array_key_exists('categories', $data)
-                ? array_map(intval(...), array_values($data['categories']))
+                ? array_values($data['categories'])
                 : null,
         );
     }
@@ -46,7 +46,7 @@ final readonly class UpdateQuoteDto implements Arrayable
      * Columns to persist. Fields that weren't sent are left out, so they keep their current value.
      * Categories are synced separately, so they're left out too.
      *
-     * @return array{content?: string, author_id?: int}
+     * @return array{content?: string, author_id?: string}
      */
     public function toArray(): array
     {

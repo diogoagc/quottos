@@ -6,6 +6,7 @@ use App\Models\Concerns\HasCreator;
 use App\Models\Concerns\HasValidator;
 use Database\Factories\QuoteFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,10 +14,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 /**
- * @property int $id
- * @property int $author_id
- * @property int|null $created_by
- * @property int|null $validated_by
+ * @property string $id
+ * @property string $author_id
+ * @property string|null $created_by
+ * @property string|null $validated_by
  * @property string $content
  * @property Carbon|null $validated_at
  * @property Carbon|null $created_at
@@ -27,6 +28,7 @@ final class Quote extends Model
 {
     use HasCreator;
     use HasFactory;
+    use HasUuids;
     use HasValidator;
 
     /**

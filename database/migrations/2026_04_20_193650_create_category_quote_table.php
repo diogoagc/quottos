@@ -12,11 +12,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('category_quote', function (Blueprint $table) {
-            $table->foreignId('category_id')
+            $table->foreignUuid('category_id')
                 ->constrained()
                 ->restrictOnDelete();
 
-            $table->foreignId('quote_id')
+            $table->foreignUuid('quote_id')
                 ->constrained()
                 ->cascadeOnDelete();
 

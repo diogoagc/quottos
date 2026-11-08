@@ -3,6 +3,7 @@
 use App\Models\Category;
 use App\Models\Quote;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 describe('index', function () {
     it('returns 401 when no token is provided', function () {
@@ -225,7 +226,7 @@ describe('show', function () {
     it('returns 404 when the category does not exist', function () {
         actingAsUser();
 
-        $response = $this->getJson(route('categories.show', 999));
+        $response = $this->getJson(route('categories.show', (string) Str::uuid7()));
 
         $response->assertNotFound();
     });
@@ -366,7 +367,7 @@ describe('update', function () {
     it('returns 404 when the category does not exist', function () {
         actingAsUser();
 
-        $response = $this->patchJson(route('categories.update', 999), ['name' => 'Science Fiction']);
+        $response = $this->patchJson(route('categories.update', (string) Str::uuid7()), ['name' => 'Science Fiction']);
 
         $response->assertNotFound();
     });
@@ -415,7 +416,7 @@ describe('destroy', function () {
     it('returns 404 when the category does not exist', function () {
         actingAsUser();
 
-        $response = $this->deleteJson(route('categories.destroy', 999));
+        $response = $this->deleteJson(route('categories.destroy', (string) Str::uuid7()));
 
         $response->assertNotFound();
     });

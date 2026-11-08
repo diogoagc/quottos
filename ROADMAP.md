@@ -176,7 +176,7 @@ My recommendation is in **bold**, and the guide below assumes it. Change it here
 | **Request** format | Full JSON:API documents / plain JSON | **Plain JSON in, JSON:API out.** That is what Laravel 13's `JsonApiResource` supports natively. |
 | **Error** format | Laravel default `{message, errors}` / JSON:API `errors[]` / RFC 9457 | **JSON:API `errors[]`**, because the README promises JSON:API. |
 | How are roles stored? | `is_admin` boolean / `role` enum | **Keep `is_admin`.** There are only two roles. |
-| IDs | Auto-increment / ULIDs (source 4) | **Keep auto-increment.** Policies already enforce ownership. |
+| IDs | Auto-increment / UUIDs / ULIDs (source 4) | **UUIDv7 primary keys** (`HasUuids`) on users, authors, categories and quotes. Policies stop access, but sequential ids still leak how many records exist and how fast they grow, and quotes expose their creator's id. Switching was free before the first deploy. |
 | Home page | Minimal UI / JSON landing page (sources 1, 2) | **A tiny landing page that links to `/docs/api`.** UI work comes last. |
 
 ---
@@ -226,7 +226,7 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
   - 404 says only "Resource not found". 500 shows details only when `APP_DEBUG` is on.
   - Render `UniqueConstraintViolationException` as `422` on `name`. Two identical creates sent at the same moment both pass `UniqueNameForOwner`, and the second one hits the `(created_by, lower(name))` index, which is a 500 today.
 - [ ] **B8:** Read `expiration` from `SANCTUM_EXPIRATION` (e.g. 30 days) in `config/sanctum.php` and `.env.example`. Schedule `sanctum:prune-expired --hours=24` daily in `routes/console.php`.
-- [X] **B10:** Add `casts()` to the three models: `validated_at` → `datetime`, and `created_by` / `validated_by` → `integer`.
+- [X] **B10:** Add `casts()` to the three models: `validated_at` → `datetime`. `created_by` / `validated_by` were cast to `integer` until the switch to UUIDs. They are plain strings now.
 - [X] **B11:** In `DatabaseSeeder`:
   - Remove `WithoutModelEvents`.
   - Seed an admin (`admin@example.com`) and a user (`test@example.com`).

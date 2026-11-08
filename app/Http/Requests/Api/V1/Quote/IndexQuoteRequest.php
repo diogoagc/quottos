@@ -28,8 +28,8 @@ final class IndexQuoteRequest extends FormRequest
         return [
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'filter' => ['sometimes', 'array'],
-            'filter.author' => ['sometimes', 'integer'],
-            'filter.category' => ['sometimes', 'integer'],
+            'filter.author' => ['sometimes', 'uuid'],
+            'filter.category' => ['sometimes', 'uuid'],
             'filter.mine' => ['sometimes', 'in:0,1,true,false'],
             'filter.validated' => ['sometimes', 'in:0,1,true,false'],
             'filter.search' => ['sometimes', 'string', 'max:255'],

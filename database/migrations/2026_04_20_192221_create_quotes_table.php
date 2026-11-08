@@ -12,22 +12,22 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('quotes', function (Blueprint $table) {
-            $table->id();
+            $table->uuid('id')->primary();
 
             $table->text('content');
 
-            $table->foreignId('author_id')
+            $table->foreignUuid('author_id')
                 ->constrained('authors')
                 ->restrictOnDelete();
 
-            $table->foreignId('validated_by')
+            $table->foreignUuid('validated_by')
                 ->nullable()
                 ->constrained('users')
                 ->nullOnDelete();
 
             $table->timestamp('validated_at')->nullable();
 
-            $table->foreignId('created_by')
+            $table->foreignUuid('created_by')
                 ->nullable()
                 ->constrained('users')
                 ->nullOnDelete();

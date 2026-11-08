@@ -7,15 +7,16 @@ use App\Models\Concerns\HasUniqueSlug;
 use App\Models\Concerns\HasValidator;
 use Database\Factories\AuthorFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * @property int $id
- * @property int|null $created_by
- * @property int|null $validated_by
+ * @property string $id
+ * @property string|null $created_by
+ * @property string|null $validated_by
  * @property string $name
  * @property string $slug
  * @property Carbon|null $validated_at
@@ -28,6 +29,7 @@ final class Author extends Model
     use HasCreator;
     use HasFactory;
     use HasUniqueSlug;
+    use HasUuids;
     use HasValidator;
 
     /**
