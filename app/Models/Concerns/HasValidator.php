@@ -55,7 +55,7 @@ trait HasValidator
     }
 
     /**
-     * Set the model as validated by the given user, now. It isn't saved: persisting is the repository's job.
+     * Set the model as validated by the given user, now. It isn't saved: persisting is the caller's job.
      */
     public function markAsValidatedBy(User $user): void
     {
@@ -66,7 +66,7 @@ trait HasValidator
     }
 
     /**
-     * Clear the validation data. It isn't saved: persisting is the repository's job.
+     * Clear the validation data. It isn't saved: persisting is the caller's job.
      */
     public function markAsNotValidated(): void
     {

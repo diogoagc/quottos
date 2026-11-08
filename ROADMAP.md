@@ -42,7 +42,7 @@ The rest of this document applies these conventions. The numbers in the "Sources
 | Controllers | Thin `apiResource` controllers with explicit return types. | 2, 3, 5 |
 | Validation | One Form Request per endpoint that takes input. Only validated data travels further. | all |
 | Data passing | `payload()` returns an immutable `final readonly` DTO from `app/Dtos/`, not an array. | 4, 5 |
-| Logic | Service (business rules, transactions) → Repository (queries). See the note below. | 5 |
+| Logic | One Service per resource holds the business rules, transactions and Eloquent queries. There is no Repository layer: see the note below. | 2, 3, 4 |
 | Authorization | Every action goes through a Policy. Admins short-circuit in `before()`. | 2, 4 |
 | Responses | Always a Laravel 13 `JsonApiResource`, never a raw model or array. | 3, 4 |
 | Status codes | `201` create · `204` delete/logout · `401` · `403` · `404` · `409` · `422` · `429` | 2, 4 |
@@ -54,7 +54,20 @@ The rest of this document applies these conventions. The numbers in the "Sources
 | Quality gate | `composer test` runs Pint → Larastan → Pest. GitHub Actions runs the same steps. | 2 |
 | Models | `Model::shouldBeStrict()` outside production. Declare `protected $fillable` / `$hidden` as one-per-line arrays, not the `#[Fillable]` / `#[Hidden]` attributes. | 2, 4 |
 
-> **About Service + Repository:** sources 2–4 skip repositories and keep logic in controllers or Actions. Source 5 calls the full layered stack overkill for small apps. You picked Service + Repository, and it is a valid pattern to teach, so this roadmap keeps it. The catch is that each layer needs a real job (Phase 3). Right now the services only forward calls to the repositories.
+> **About repositories:** Quottos used to have a Repository under every Service. It was removed because the pattern doesn't fit Eloquent.
+>
+> - **Eloquent is Active Record.** A model already handles its own data access: `Author::query()`, `$author->save()`, `$author->quotes()->exists()`. The Repository pattern comes from Data Mapper ORMs such as Doctrine, where an entity can't load or save itself. On top of Eloquent it hides nothing. It hands back the same models and paginators, so every caller can still lazy-load, save or delete through them. Most of our repository methods only forwarded one call (`delete()`, `hasQuotes()`, `createToken()`, `loadRelations()`).
+> - **Laravel queries the database in many places by design, outside any repository.** In this codebase:
+>   - Route model binding loads `Author $author` before the controller runs.
+>   - `Rule::exists()` in `StoreQuoteRequest` and the `UniqueNameForOwner` rule query during validation.
+>   - `HasUniqueSlug` looks for taken slugs, and `HasCreator` reads the logged-in user, inside model events.
+>   - Sanctum resolves the user and their token, and policies receive models.
+>   - Spatie Query Builder reads `filter`, `sort` and `include` straight from the request, so not even `paginate()` was storage-only.
+>
+>   Sending every query through a repository would mean switching these features off or wrapping each one (`Route::bind()`, hand-made rules, no relationships). At that point the project no longer uses Laravel.
+> - **The promised gains never showed up.** Eloquent isn't going to be swapped for another storage. The tests run against a real database (`LazilyRefreshDatabase` and factories), so no test ever mocked a repository.
+>
+> **The rule now:** Services own the business rules, transactions and Eloquent queries. Query pieces that get reused go in model scopes (`ownedBy()`, `validated()`), not in new classes. A repository-like class behind a contract still makes sense for data that doesn't come from Eloquent, such as an external API.
 
 ---
 
@@ -231,6 +244,7 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
 - [X] Add **DTOs** in `app/Dtos/{Author,Category,Quote}/` (`StoreAuthorDto`, `UpdateQuoteDto`, …), written as immutable `final readonly` classes that implement `Arrayable`, with a `fromArray()` named constructor and `toArray()`. `payload()` returns them, and the services take them instead of arrays. Update DTOs keep "not sent" separate from "empty". For example, `categories` is `null` when the field wasn't sent.
 - [X] **Services** own the business rules: transactions, category sync, the 409 delete check, eager loading the models they return, and token creation in `AuthService`.
 - [X] **Repositories** only build queries. The Query Builder from Phase 4 lives here.
+- [X] **Drop the Repository layer.** The queries move into the services, and `make:repository` and its stub are removed. See the note in [section 1](#1-the-goal).
 - [X] Remove the manual `Hash::make()` from `AuthRepository`, since the `hashed` cast already hashes the password.
 - [X] Make controllers, requests, services, repositories and policies `final`, with `private readonly` promoted properties. Update `stubs/service.stub` and `stubs/repository.stub` so generated classes follow the same style.
 - [X] Give controllers explicit return types (`AnonymousResourceCollection`, `AuthorResource`, `Response`).
@@ -241,7 +255,7 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
 
 Each feature ships with its tests.
 
-- [X] **Query Builder** (`composer require spatie/laravel-query-builder`), used in each repository's `paginate()`:
+- [X] **Query Builder** (`composer require spatie/laravel-query-builder`), used in each service's `paginate()`:
   - **Filters:**
     - quotes: `author`, `category`, `mine`, `validated`, `search` (partial on `content`)
     - authors and categories: `name` (partial), `mine`, `validated`
@@ -271,7 +285,7 @@ Each feature ships with its tests.
   - Add short PHPDoc summaries to the controller methods.
 - [ ] **Architecture tests:**
   - `arch()->preset()->laravel()` and `arch()->preset()->security()`.
-  - Repositories are only used by services.
+  - There are no `*Repository` classes, and services are only used by controllers and commands.
   - No `dd`, `dump` or `ray` calls.
 - [ ] **GitHub Actions** (`.github/workflows/tests.yml`): PHP 8.5, `composer install`, then Pint `--test`, Larastan and Pest.
 - [ ] **Dependabot** for composer, npm and github-actions. This keeps your "always latest" rule without manual work.

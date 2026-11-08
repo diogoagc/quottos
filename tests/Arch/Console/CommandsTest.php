@@ -9,6 +9,5 @@ arch('commands go through services instead of touching the database')
     ->expect('App\Console\Commands')
     ->not->toUse([
         'App\Models',
-        'App\Repositories',
         'Illuminate\Support\Facades\DB',
     ]);

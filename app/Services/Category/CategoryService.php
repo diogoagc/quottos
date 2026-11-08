@@ -7,34 +7,63 @@ use App\Dtos\Category\UpdateCategoryDto;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Category;
 use App\Models\User;
-use App\Repositories\Category\CategoryRepository;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Spatie\QueryBuilder\AllowedFilter;
+use Spatie\QueryBuilder\AllowedInclude;
+use Spatie\QueryBuilder\QueryBuilder;
 
 final class CategoryService
 {
-    public function __construct(
-        private readonly CategoryRepository $categoryRepository
-    ) {}
-
     /**
-     * Categories are private: users list only their own, while admins list everyone's.
+     * Paginate categories using the request's `filter`, `sort` and `include` query parameters.
+     *
+     * - Scope: categories are private, so users list only their own, while admins list everyone's.
+     * - Filters: `name` (partial match, commas included), `mine` (0/1, the user's categories) and `validated` (0/1).
+     * - Sorts: `created_at` and `name`. Newest first by default.
+     * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one category at a time.
      *
      * @return LengthAwarePaginator<int, Category>
      */
     public function paginate(User $user, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->categoryRepository->paginate($user, $perPage, onlyOwned: ! $user->isAdmin());
+        $categories = Category::query()->when(
+            ! $user->isAdmin(),
+            fn (Builder $query): Builder => $query->ownedBy($user),
+        );
+
+        return QueryBuilder::for($categories)
+            ->allowedFilters(
+                AllowedFilter::partial('name')->delimiter(''),
+                AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
+                    filter_var($value, FILTER_VALIDATE_BOOLEAN),
+                    fn (Builder $query): Builder => $query->ownedBy($user),
+                )),
+                AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
+                    ? $query->validated()
+                    : $query->notValidated()),
+            )
+            ->allowedSorts('created_at', 'name')
+            ->defaultSort('-created_at', '-id')
+            ->allowedIncludes(
+                AllowedInclude::relationship('quotes'),
+                AllowedInclude::relationship('creator'),
+            )
+            ->paginate($perPage)
+            ->withQueryString();
     }
 
     public function create(StoreCategoryDto $payload): Category
     {
-        return $this->categoryRepository->create($payload->toArray());
+        return Category::query()->create($payload->toArray());
     }
 
     public function update(Category $category, UpdateCategoryDto $payload): Category
     {
-        return $this->categoryRepository->update($category, $payload->toArray());
+        $category->update($payload->toArray());
+
+        return $category;
     }
 
     /**
@@ -45,13 +74,13 @@ final class CategoryService
     public function delete(Category $category): void
     {
         DB::transaction(function () use ($category): void {
-            $this->categoryRepository->lockForUpdate($category);
+            Category::query()->whereKey($category->getKey())->lockForUpdate()->first();
 
-            if ($this->categoryRepository->hasQuotes($category)) {
+            if ($category->quotes()->exists()) {
                 throw ResourceInUseException::stillHas($category, 'quotes');
             }
 
-            $this->categoryRepository->delete($category);
+            $category->delete();
         });
     }
 }

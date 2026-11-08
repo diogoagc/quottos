@@ -7,34 +7,63 @@ use App\Dtos\Author\UpdateAuthorDto;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Author;
 use App\Models\User;
-use App\Repositories\Author\AuthorRepository;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Spatie\QueryBuilder\AllowedFilter;
+use Spatie\QueryBuilder\AllowedInclude;
+use Spatie\QueryBuilder\QueryBuilder;
 
 final class AuthorService
 {
-    public function __construct(
-        private readonly AuthorRepository $authorRepository
-    ) {}
-
     /**
-     * Authors are private: users list only their own, while admins list everyone's.
+     * Paginate authors using the request's `filter`, `sort` and `include` query parameters.
+     *
+     * - Scope: authors are private, so users list only their own, while admins list everyone's.
+     * - Filters: `name` (partial match, commas included), `mine` (0/1, the user's authors) and `validated` (0/1).
+     * - Sorts: `created_at` and `name`. Newest first by default.
+     * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one author at a time.
      *
      * @return LengthAwarePaginator<int, Author>
      */
     public function paginate(User $user, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->authorRepository->paginate($user, $perPage, onlyOwned: ! $user->isAdmin());
+        $authors = Author::query()->when(
+            ! $user->isAdmin(),
+            fn (Builder $query): Builder => $query->ownedBy($user),
+        );
+
+        return QueryBuilder::for($authors)
+            ->allowedFilters(
+                AllowedFilter::partial('name')->delimiter(''),
+                AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
+                    filter_var($value, FILTER_VALIDATE_BOOLEAN),
+                    fn (Builder $query): Builder => $query->ownedBy($user),
+                )),
+                AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
+                    ? $query->validated()
+                    : $query->notValidated()),
+            )
+            ->allowedSorts('created_at', 'name')
+            ->defaultSort('-created_at', '-id')
+            ->allowedIncludes(
+                AllowedInclude::relationship('quotes'),
+                AllowedInclude::relationship('creator'),
+            )
+            ->paginate($perPage)
+            ->withQueryString();
     }
 
     public function create(StoreAuthorDto $payload): Author
     {
-        return $this->authorRepository->create($payload->toArray());
+        return Author::query()->create($payload->toArray());
     }
 
     public function update(Author $author, UpdateAuthorDto $payload): Author
     {
-        return $this->authorRepository->update($author, $payload->toArray());
+        $author->update($payload->toArray());
+
+        return $author;
     }
 
     /**
@@ -45,13 +74,13 @@ final class AuthorService
     public function delete(Author $author): void
     {
         DB::transaction(function () use ($author): void {
-            $this->authorRepository->lockForUpdate($author);
+            Author::query()->whereKey($author->getKey())->lockForUpdate()->first();
 
-            if ($this->authorRepository->hasQuotes($author)) {
+            if ($author->quotes()->exists()) {
                 throw ResourceInUseException::stillHas($author, 'quotes');
             }
 
-            $this->authorRepository->delete($author);
+            $author->delete();
         });
     }
 }

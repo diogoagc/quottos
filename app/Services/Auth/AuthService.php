@@ -3,23 +3,24 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
-use App\Repositories\Auth\AuthRepository;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 final class AuthService
 {
-    public function __construct(
-        private readonly AuthRepository $authRepository
-    ) {}
-
     /**
+     * The password is stored as given; the model's `hashed` cast hashes it on save.
+     *
      * @param  array{name: string, email: string, password: string}  $data
      * @return array{user: User, token: string}
      */
     public function register(array $data): array
     {
-        $user = $this->authRepository->register($data);
+        $user = User::query()->create([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'password' => $data['password'],
+        ]);
 
         return [
             'user' => $user,
@@ -35,7 +36,9 @@ final class AuthService
      */
     public function login(array $credentials): array
     {
-        $user = $this->authRepository->findByEmail($credentials['email']);
+        $user = User::query()
+            ->where('email', $credentials['email'])
+            ->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
@@ -49,9 +52,12 @@ final class AuthService
         ];
     }
 
+    /**
+     * Delete the token the user authenticated the current request with.
+     */
     public function logout(User $user): void
     {
-        $this->authRepository->deleteCurrentToken($user);
+        $user->currentAccessToken()?->delete();
     }
 
     /**
@@ -59,6 +65,6 @@ final class AuthService
      */
     private function issueToken(User $user): string
     {
-        return $this->authRepository->createToken($user, 'auth_token');
+        return $user->createToken('auth_token')->plainTextToken;
     }
 }

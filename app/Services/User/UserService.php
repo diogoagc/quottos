@@ -3,21 +3,21 @@
 namespace App\Services\User;
 
 use App\Models\User;
-use App\Repositories\User\UserRepository;
 
 final class UserService
 {
-    public function __construct(
-        private readonly UserRepository $userRepository
-    ) {}
-
     public function findByEmail(string $email): ?User
     {
-        return $this->userRepository->findByEmail($email);
+        return User::query()
+            ->where('email', $email)
+            ->first();
     }
 
+    /**
+     * `is_admin` isn't fillable, so it is set with forceFill().
+     */
     public function promoteToAdmin(User $user): void
     {
-        $this->userRepository->promoteToAdmin($user);
+        $user->forceFill(['is_admin' => true])->save();
     }
 }

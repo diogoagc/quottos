@@ -19,7 +19,7 @@ final class IndexCategoryRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * These rules check the values. The repository's Query Builder checks the filter, sort and include names.
+     * These rules check the values. The service's Query Builder checks the filter, sort and include names.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */

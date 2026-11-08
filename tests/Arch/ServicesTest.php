@@ -16,3 +16,22 @@ arch('services are only used by controllers and commands')
         'App\Http\Controllers',
         'App\Console\Commands',
     ]);
+
+arch('only services and providers use the DB facade')
+    ->expect('App')
+    ->not->toUse('Illuminate\Support\Facades\DB')
+    ->ignoring([
+        'App\Services',
+        'App\Providers',
+    ]);
+
+arch('services are given the user instead of reading the logged-in one')
+    ->expect('App\Services')
+    ->not->toUse([
+        'auth',
+        'Illuminate\Support\Facades\Auth',
+    ]);
+
+arch('services run their own queries instead of going through a repository layer')
+    ->expect('App')
+    ->not->toHaveSuffix('Repository');

@@ -6,37 +6,62 @@ use App\Dtos\Quote\StoreQuoteDto;
 use App\Dtos\Quote\UpdateQuoteDto;
 use App\Models\Quote;
 use App\Models\User;
-use App\Repositories\Quote\QuoteRepository;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Spatie\QueryBuilder\AllowedFilter;
+use Spatie\QueryBuilder\AllowedInclude;
+use Spatie\QueryBuilder\QueryBuilder;
 
 final class QuoteService
 {
-    public function __construct(
-        private readonly QuoteRepository $quoteRepository
-    ) {}
-
     /**
-     * Quotes are public: everyone lists every quote, and `filter[mine]` narrows to the user's own.
+     * Paginate quotes using the request's `filter`, `sort` and `include` query parameters.
+     *
+     * - Scope: quotes are public, so everyone lists every quote, and `filter[mine]` narrows to the user's own.
+     * - Filters: `author` and `category` (ids), `mine` (0/1, the user's quotes), `validated` (0/1), and `search` (partial match on the content, commas included).
+     * - Sorts: `created_at` and `content`. Newest first by default.
+     * - Includes: `author`, `categories` and `creator`. They are eager loaded, so the resource never loads them one quote at a time.
      *
      * @return LengthAwarePaginator<int, Quote>
      */
     public function paginate(User $user, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->quoteRepository->paginate($user, $perPage);
+        return QueryBuilder::for(Quote::class)
+            ->allowedFilters(
+                AllowedFilter::exact('author', 'author_id'),
+                AllowedFilter::exact('category', 'categories.id'),
+                AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
+                    filter_var($value, FILTER_VALIDATE_BOOLEAN),
+                    fn (Builder $query): Builder => $query->ownedBy($user),
+                )),
+                AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
+                    ? $query->validated()
+                    : $query->notValidated()),
+                AllowedFilter::partial('search', 'content')->delimiter(''),
+            )
+            ->allowedSorts('created_at', 'content')
+            ->defaultSort('-created_at', '-id')
+            ->allowedIncludes(
+                AllowedInclude::relationship('author'),
+                AllowedInclude::relationship('categories'),
+                AllowedInclude::relationship('creator'),
+            )
+            ->paginate($perPage)
+            ->withQueryString();
     }
 
     public function create(StoreQuoteDto $payload): Quote
     {
         $quote = DB::transaction(function () use ($payload): Quote {
-            $quote = $this->quoteRepository->create($payload->toArray());
+            $quote = Quote::query()->create($payload->toArray());
 
-            $this->quoteRepository->syncCategories($quote, $payload->categories);
+            $quote->categories()->sync($payload->categories);
 
             return $quote;
         });
 
-        return $this->quoteRepository->loadRelations($quote, ['author', 'categories']);
+        return $quote->load(['author', 'categories']);
     }
 
     /**
@@ -44,21 +69,19 @@ final class QuoteService
      */
     public function update(Quote $quote, UpdateQuoteDto $payload): Quote
     {
-        $quote = DB::transaction(function () use ($quote, $payload): Quote {
-            $quote = $this->quoteRepository->update($quote, $payload->toArray());
+        DB::transaction(function () use ($quote, $payload): void {
+            $quote->update($payload->toArray());
 
             if ($payload->categories !== null) {
-                $this->quoteRepository->syncCategories($quote, $payload->categories);
+                $quote->categories()->sync($payload->categories);
             }
-
-            return $quote;
         });
 
-        return $this->quoteRepository->loadRelations($quote, ['author', 'categories']);
+        return $quote->load(['author', 'categories']);
     }
 
     public function delete(Quote $quote): void
     {
-        $this->quoteRepository->delete($quote);
+        $quote->delete();
     }
 }

@@ -9,7 +9,4 @@ arch('controllers are final and extend the base controller')
 
 arch('controllers leave queries to the services')
     ->expect('App\Http\Controllers')
-    ->not->toUse([
-        'App\Repositories',
-        'Illuminate\Support\Facades\DB',
-    ]);
+    ->not->toUse('Illuminate\Support\Facades\DB');
