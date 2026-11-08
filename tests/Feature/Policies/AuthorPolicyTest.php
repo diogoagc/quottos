@@ -26,7 +26,17 @@ it('hides an author from other users as not found', function (string $ability) {
 
     expect($response->denied())->toBeTrue();
     expect($response->status())->toBe(404);
-})->with(['view', 'update', 'delete']);
+})->with(['view', 'update', 'delete', 'validate']);
+
+it('forbids the owner from validating their author with a 403, since it is no secret to them', function () {
+    $owner = User::factory()->create();
+    $author = Author::factory()->for($owner, 'creator')->create();
+
+    $response = Gate::forUser($owner)->inspect('validate', $author);
+
+    expect($response->denied())->toBeTrue();
+    expect($response->status())->toBeNull();
+});
 
 it('forbids the owner from restoring and force deleting their author', function (string $ability) {
     $owner = User::factory()->create();
@@ -40,4 +50,4 @@ it('lets an admin do anything to any author', function (string $ability) {
     $author = Author::factory()->create();
 
     expect($admin->can($ability, $author))->toBeTrue();
-})->with(['view', 'update', 'delete', 'restore', 'forceDelete']);
+})->with(['view', 'update', 'delete', 'validate', 'restore', 'forceDelete']);

@@ -4,8 +4,11 @@ use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
 use App\Http\Controllers\Api\V1\Auth\CurrentUserController;
 use App\Http\Controllers\Api\V1\Auth\RegisteredUserController;
 use App\Http\Controllers\Api\V1\AuthorController;
+use App\Http\Controllers\Api\V1\AuthorValidationController;
 use App\Http\Controllers\Api\V1\CategoryController;
+use App\Http\Controllers\Api\V1\CategoryValidationController;
 use App\Http\Controllers\Api\V1\QuoteController;
+use App\Http\Controllers\Api\V1\QuoteValidationController;
 use App\Http\Controllers\Api\V1\RandomQuoteController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,5 +29,9 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('authors', AuthorController::class);
         Route::apiResource('categories', CategoryController::class);
         Route::apiResource('quotes', QuoteController::class);
+
+        Route::apiSingleton('authors.validation', AuthorValidationController::class)->creatable()->only(['store', 'destroy']);
+        Route::apiSingleton('categories.validation', CategoryValidationController::class)->creatable()->only(['store', 'destroy']);
+        Route::apiSingleton('quotes.validation', QuoteValidationController::class)->creatable()->only(['store', 'destroy']);
     });
 });

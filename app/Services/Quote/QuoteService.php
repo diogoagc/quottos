@@ -102,4 +102,23 @@ final class QuoteService
     {
         $quote->delete();
     }
+
+    /**
+     * A quote that is already validated keeps its first validator and date.
+     */
+    public function validate(Quote $quote, User $validator): Quote
+    {
+        if (! $quote->isValidated()) {
+            $quote->markAsValidatedBy($validator);
+            $quote->save();
+        }
+
+        return $quote;
+    }
+
+    public function unvalidate(Quote $quote): void
+    {
+        $quote->markAsNotValidated();
+        $quote->save();
+    }
 }

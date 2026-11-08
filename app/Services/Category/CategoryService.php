@@ -83,4 +83,23 @@ final class CategoryService
             $category->delete();
         });
     }
+
+    /**
+     * A category that is already validated keeps its first validator and date.
+     */
+    public function validate(Category $category, User $validator): Category
+    {
+        if (! $category->isValidated()) {
+            $category->markAsValidatedBy($validator);
+            $category->save();
+        }
+
+        return $category;
+    }
+
+    public function unvalidate(Category $category): void
+    {
+        $category->markAsNotValidated();
+        $category->save();
+    }
 }

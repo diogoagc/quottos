@@ -83,4 +83,23 @@ final class AuthorService
             $author->delete();
         });
     }
+
+    /**
+     * An author that is already validated keeps its first validator and date.
+     */
+    public function validate(Author $author, User $validator): Author
+    {
+        if (! $author->isValidated()) {
+            $author->markAsValidatedBy($validator);
+            $author->save();
+        }
+
+        return $author;
+    }
+
+    public function unvalidate(Author $author): void
+    {
+        $author->markAsNotValidated();
+        $author->save();
+    }
 }

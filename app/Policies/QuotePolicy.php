@@ -64,6 +64,14 @@ final class QuotePolicy
     }
 
     /**
+     * Determine whether the user can validate the model or remove its validation. Only admins can, through `before()`.
+     */
+    public function validate(User $user, Quote $quote): bool
+    {
+        return false;
+    }
+
+    /**
      * Determine whether the user can restore the model.
      */
     public function restore(User $user, Quote $quote): bool

@@ -271,7 +271,7 @@ Each feature ships with its tests.
   - Authors and categories: add the `quotes` relationship.
   - `UserResource` shows `email` and `is_admin` only when `UserPolicy@view` allows it (the account's owner or an admin), because anyone can include the creator of a public quote. The register and login controllers log the user in for that request with `Auth::setUser()`, so they still show them.
 - [X] Add a **public, throttled `GET /api/v1/quotes/random`** that returns `QuoteResource` with the author and categories. Optionally support `filter[category]`.
-- [ ] **Moderation:** add `POST` and `DELETE /api/v1/{authors|categories|quotes}/{id}/validation` behind a `validate` policy ability. It returns `false` for normal users, and `before()` lets admins through.
+- [X] **Moderation:** add `POST` and `DELETE /api/v1/{authors|categories|quotes}/{id}/validation` behind a `validate` policy ability. It returns `false` for normal users, and `before()` lets admins through.
 - [ ] **Admin user management:** `GET`, `PATCH` and `DELETE /api/v1/users[/{user}]`, admin only. Toggle `is_admin` with `forceFill()`, and never allow removing the last admin.
 - [ ] **Profile (optional):** `PATCH /auth/user`, `PUT /auth/password` (revokes the other tokens), `DELETE /auth/user` and `POST /auth/logout-all`.
 - [ ] **CORS:** run `php artisan config:publish cors` and read `allowed_origins` from `CORS_ALLOWED_ORIGINS`.

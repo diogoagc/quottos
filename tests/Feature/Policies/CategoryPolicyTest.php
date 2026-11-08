@@ -26,7 +26,17 @@ it('hides a category from other users as not found', function (string $ability) 
 
     expect($response->denied())->toBeTrue();
     expect($response->status())->toBe(404);
-})->with(['view', 'update', 'delete']);
+})->with(['view', 'update', 'delete', 'validate']);
+
+it('forbids the owner from validating their category with a 403, since it is no secret to them', function () {
+    $owner = User::factory()->create();
+    $category = Category::factory()->for($owner, 'creator')->create();
+
+    $response = Gate::forUser($owner)->inspect('validate', $category);
+
+    expect($response->denied())->toBeTrue();
+    expect($response->status())->toBeNull();
+});
 
 it('forbids the owner from restoring and force deleting their category', function (string $ability) {
     $owner = User::factory()->create();
@@ -40,4 +50,4 @@ it('lets an admin do anything to any category', function (string $ability) {
     $category = Category::factory()->create();
 
     expect($admin->can($ability, $category))->toBeTrue();
-})->with(['view', 'update', 'delete', 'restore', 'forceDelete']);
+})->with(['view', 'update', 'delete', 'validate', 'restore', 'forceDelete']);
