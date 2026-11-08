@@ -38,10 +38,10 @@ The rest of this document applies these conventions. The numbers in the "Sources
 |---|---|---|
 | Versioning | Put everything under `/api/v1`. Use the `Api\V1` namespace for controllers, requests and tests. | 1, 2, 4 |
 | Auth | Use stateless Sanctum Bearer tokens. Keep the auth code in plain controllers you own (no Fortify). | 1, 2, 4 |
-| Rate limiting | Apply `throttle:api` (60/min per user or IP) to every route, and a stricter `auth` limiter (5/min) to login/register. | 1, 2, 4 |
+| Rate limiting | Apply `throttle:api` (60/min per user or IP) to every route, and stricter limiters to `login` (5/min per email + IP) and `register` (5/min per IP). | 1, 2, 4 |
 | Controllers | Thin `apiResource` controllers with explicit return types. | 2, 3, 5 |
 | Validation | One Form Request per endpoint that takes input. Only validated data travels further. | all |
-| Data passing | `payload()` returns a `final readonly` DTO, not an array. | 4, 5 |
+| Data passing | `payload()` returns an immutable `final readonly` DTO from `app/Dtos/`, not an array. | 4, 5 |
 | Logic | Service (business rules, transactions) → Repository (queries). See the note below. | 5 |
 | Authorization | Every action goes through a Policy. Admins short-circuit in `before()`. | 2, 4 |
 | Responses | Always a Laravel 13 `JsonApiResource`, never a raw model or array. | 3, 4 |
@@ -174,12 +174,12 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
 
 ### Phase 0: Environment & dependencies
 
-- [ ] Switch Herd to **PHP 8.5** with `herd use 8.5`, or `herd isolate 8.5` for this site only. `composer.json` already requires it.
-- [ ] Run `composer update -W`. This refreshes the lock file (fixes B13) and bumps Laravel and Scramble.
-- [ ] Upgrade to **Pest 5** with `composer require --dev pestphp/pest:^5.0 pestphp/pest-plugin-laravel:^5.0 -W`. Then follow Pest's upgrade guide and update the `phpunit.xml` schema.
-- [ ] Run `php artisan boost:update` so CLAUDE.md and AGENTS.md say PHP 8.5.
+- [X] Switch Herd to **PHP 8.5** with `herd use 8.5`, or `herd isolate 8.5` for this site only. `composer.json` already requires it.
+- [X] Run `composer update -W`. This refreshes the lock file (fixes B13) and bumps Laravel and Scramble.
+- [X] Upgrade to **Pest 5** with `composer require --dev pestphp/pest:^5.0 pestphp/pest-plugin-laravel:^5.0 -W`. Then follow Pest's upgrade guide and update the `phpunit.xml` schema.
+- [X] Run `php artisan boost:update` so CLAUDE.md and AGENTS.md say PHP 8.5.
 - [ ] Install Larastan with `composer require --dev larastan/larastan`. Add a `phpstan.neon` (**level 5** on `app/`) and a `composer analyse` script.
-- [ ] Make `composer test` run Pint `--test`, then `analyse`, then `php artisan test`.
+- [X] Make `composer test` run Pint `--test`, then `analyse`, then `php artisan test`.
 - [ ] Fix the README: the stack, PHP 8.5, the Node link, and the missing `cache:clear` script.
 
 ### Phase 1: Test foundation
@@ -198,50 +198,50 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
 
 ### Phase 2: Bugs & security
 
-- [ ] **B1: authorize every action the same way.**
+- [X] **B1: authorize every action the same way.**
   - Endpoints that take input (index, store, update) authorize in their Form Request's `authorize()`, e.g. `IndexAuthorRequest` → `viewAny`, `StoreAuthorRequest` → `create`.
   - Show and destroy take no input, so they use Laravel 13's `#[Authorize('delete', 'author')]` attribute on the controller method instead.
   - Add `before()` to every policy (`return $user->isAdmin() ? true : null;`) and remove the repeated `isAdmin() ||`.
-- [ ] **B4:** Remove `is_admin` from `#[Fillable]`. Admin code sets it with `forceFill()`.
-- [ ] **B2:** Sync categories in `QuoteService::create()` and `update()` inside `DB::transaction()`. Return the quote with `author` and `categories` loaded.
-- [ ] **B3:** Change the foreign keys `quotes.author_id` and `category_quote.category_id` to `restrictOnDelete()`. The project isn't deployed, so you can edit the original migrations and run `migrate:fresh --seed`. In the service, throw a dedicated exception (e.g. `ResourceInUseException`) that renders as `409` when the author or category still has quotes.
-- [ ] **B5:** Validate `per_page` in the Index Form Requests (`integer|min:1|max:100`).
-- [ ] **B6:** In `AppServiceProvider`, add `RateLimiter::for('api')` (60/min per user or IP) and `RateLimiter::for('auth')` (5/min per email + IP). Call `$middleware->throttleApi()` in `bootstrap/app.php`, and add `throttle:auth` to register and login.
+- [X] **B4:** Remove `is_admin` from `#[Fillable]`. Admin code sets it with `forceFill()`.
+- [X] **B2:** Sync categories in `QuoteService::create()` and `update()` inside `DB::transaction()`. Return the quote with `author` and `categories` loaded.
+- [X] **B3:** Change the foreign keys `quotes.author_id` and `category_quote.category_id` to `restrictOnDelete()`. The project isn't deployed, so you can edit the original migrations and run `migrate:fresh --seed`. In the service, throw a dedicated exception (e.g. `ResourceInUseException`) that renders as `409` when the author or category still has quotes.
+- [X] **B5:** Validate `per_page` in the Index Form Requests (`integer|min:1|max:100`).
+- [X] **B6:** In `AppServiceProvider`, add `RateLimiter::for('api')` (60/min per user or IP), `RateLimiter::for('login')` (5/min per email + IP) and `RateLimiter::for('register')` (5/min per IP, so a new email doesn't start a new bucket). Call `$middleware->throttleApi()` in `bootstrap/app.php`, and add `throttle:login` / `throttle:register` to their routes.
 - [ ] **B7:** In `bootstrap/app.php`:
   - Add `shouldRenderJsonWhen(fn ($request) => $request->is('api/*') || $request->expectsJson())`.
   - Render JSON:API errors (`{"errors":[{"status","title","detail","source":{"pointer"}}]}`) for 401, 403, 404, 409, 422, 429 and 500.
   - 404 says only "Resource not found". 500 shows details only when `APP_DEBUG` is on.
 - [ ] **B8:** Read `expiration` from `SANCTUM_EXPIRATION` (e.g. 30 days) in `config/sanctum.php` and `.env.example`. Schedule `sanctum:prune-expired --hours=24` daily in `routes/console.php`.
-- [ ] **B10:** Add `casts()` to the three models: `validated_at` → `datetime`, and `created_by` / `validated_by` → `integer`.
-- [ ] **B11:** In `DatabaseSeeder`:
+- [X] **B10:** Add `casts()` to the three models: `validated_at` → `datetime`, and `created_by` / `validated_by` → `integer`.
+- [X] **B11:** In `DatabaseSeeder`:
   - Remove `WithoutModelEvents`.
   - Seed an admin (`admin@example.com`) and a user (`test@example.com`).
   - Call the Category, Author and Quote seeders.
   - Switch `CategoryFactory` to `fake()->unique()->word()`.
-- [ ] **B12:**
+- [X] **B12:**
   - Add a `UserResource` (`JsonApiResource`: `name`, `email`, `is_admin`, timestamps).
   - `AuthController@me` replaces the closure.
   - Register and login return `UserResource` with the token in `meta` (`token`, `token_type: Bearer`).
   - Lowercase the email in `prepareForValidation()`.
   - Name the auth routes.
-- [ ] Keep only one health check: remove `/api/v1/health` and use `/up`.
+- [X] Keep only one health check: remove `/api/v1/health` and use `/up`.
 
 ### Phase 3: Make every layer earn its place
 
-- [ ] Add **DTOs** in `app/Http/Payloads/{Author,Category,Quote}/`, written as `final readonly` classes with `toArray()`, and make `payload()` return them. Update DTOs keep "not sent" separate from "empty". For example, `categories` is `null` when the field wasn't sent.
-- [ ] **Services** own the business rules: transactions, category sync, the 409 delete check, eager loading the models they return, and token creation in `AuthService`.
-- [ ] **Repositories** only build queries. The Query Builder from Phase 4 lives here.
-- [ ] Remove the manual `Hash::make()` from `AuthRepository`, since the `hashed` cast already hashes the password.
-- [ ] Make controllers, requests, services, repositories and policies `final`, with `private readonly` promoted properties. Update `stubs/service.stub` and `stubs/repository.stub` so generated classes follow the same style.
-- [ ] Give controllers explicit return types (`AnonymousResourceCollection`, `AuthorResource`, `Response`).
-- [ ] Use one model style everywhere: `protected $fillable` / `$hidden` arrays, so `User` drops its `#[Fillable]` / `#[Hidden]` attributes. Turn the `HasValidator` scopes into `#[Scope]` methods with a typed `Builder`.
-- [ ] In `AppServiceProvider::boot()`, add `Model::shouldBeStrict(! $this->app->isProduction())`, `Password::defaults(...)` and `DB::prohibitDestructiveCommands($this->app->isProduction())`.
+- [X] Add **DTOs** in `app/Dtos/{Author,Category,Quote}/` (`StoreAuthorDto`, `UpdateQuoteDto`, …), written as immutable `final readonly` classes that implement `Arrayable`, with a `fromArray()` named constructor and `toArray()`. `payload()` returns them, and the services take them instead of arrays. Update DTOs keep "not sent" separate from "empty". For example, `categories` is `null` when the field wasn't sent.
+- [X] **Services** own the business rules: transactions, category sync, the 409 delete check, eager loading the models they return, and token creation in `AuthService`.
+- [X] **Repositories** only build queries. The Query Builder from Phase 4 lives here.
+- [X] Remove the manual `Hash::make()` from `AuthRepository`, since the `hashed` cast already hashes the password.
+- [X] Make controllers, requests, services, repositories and policies `final`, with `private readonly` promoted properties. Update `stubs/service.stub` and `stubs/repository.stub` so generated classes follow the same style.
+- [X] Give controllers explicit return types (`AnonymousResourceCollection`, `AuthorResource`, `Response`).
+- [X] Use one model style everywhere: `protected $fillable` / `$hidden` arrays, so `User` drops its `#[Fillable]` / `#[Hidden]` attributes. Turn the `HasValidator` scopes into `#[Scope]` methods with a typed `Builder`.
+- [X] In `AppServiceProvider::boot()`, add `Model::shouldBeStrict(! $this->app->isProduction())`, `Password::defaults(...)` and `DB::prohibitDestructiveCommands($this->app->isProduction())`.
 
 ### Phase 4: Features
 
 Each feature ships with its tests.
 
-- [ ] **Query Builder** (`composer require spatie/laravel-query-builder`), used in each repository's `paginate()`:
+- [X] **Query Builder** (`composer require spatie/laravel-query-builder`), used in each repository's `paginate()`:
   - **Filters:**
     - quotes: `author`, `category`, `mine`, `validated`, `search` (partial on `content`)
     - authors and categories: `name` (partial), `mine`, `validated`
@@ -259,6 +259,7 @@ Each feature ships with its tests.
 - [ ] **Admin user management:** `GET`, `PATCH` and `DELETE /api/v1/users[/{user}]`, admin only. Toggle `is_admin` with `forceFill()`, and never allow removing the last admin.
 - [ ] **Profile (optional):** `PATCH /auth/user`, `PUT /auth/password` (revokes the other tokens), `DELETE /auth/user` and `POST /auth/logout-all`.
 - [ ] **CORS:** run `php artisan config:publish cors` and read `allowed_origins` from `CORS_ALLOWED_ORIGINS`.
+- [ ] **Password Recovery:** password should be recoverable without UI.
 
 ### Phase 5: Docs, CI & guardrails
 
@@ -307,8 +308,8 @@ All endpoints use the `/api/v1` prefix. `{resource}` is `authors`, `categories` 
 
 | Method | URI | Access |
 |---|---|---|
-| `POST` | `/auth/register` | guest (`throttle:auth`) |
-| `POST` | `/auth/login` | guest (`throttle:auth`) |
+| `POST` | `/auth/register` | guest (`throttle:register`) |
+| `POST` | `/auth/login` | guest (`throttle:login`) |
 | `POST` | `/auth/logout` | user |
 | `GET` | `/auth/user` | user |
 | `GET` | `/quotes/random` | public |
