@@ -16,7 +16,7 @@ describe('destroy', function () {
 
         $response = $this->withToken($token)->postJson(route('auth.logout-all'));
 
-        $response->assertOk()->assertJsonPath('message', 'Logged out of all devices.');
+        $response->assertNoContent();
         expect($user->tokens()->exists())->toBeFalse();
     });
 
@@ -28,7 +28,7 @@ describe('destroy', function () {
 
         $response = $this->withToken($token)->postJson(route('auth.logout-all'));
 
-        $response->assertOk();
+        $response->assertNoContent();
         expect($otherUser->tokens()->count())->toBe(1);
     });
 });

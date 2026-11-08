@@ -83,7 +83,7 @@ describe('update', function () {
         $response = $this->patchJson(route('auth.me.update'), ['email' => 'ADA@lovelace.test']);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['email' => 'The email has already been taken.']);
+            ->assertJsonApiValidationErrors(['email' => 'The email has already been taken.']);
         expect($user->fresh()->email)->toBe($originalEmail);
     });
 
@@ -92,7 +92,7 @@ describe('update', function () {
 
         $response = $this->patchJson(route('auth.me.update'), [$field => $value]);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([$field => $message]);
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([$field => $message]);
     })->with([
         'name that is not a string' => ['name', ['Ada'], 'The name field must be a string.'],
         'name longer than 255 characters' => ['name', str_repeat('a', 256), 'The name field must not be greater than 255 characters.'],
@@ -146,7 +146,7 @@ describe('destroy', function () {
         $response = $this->deleteJson(route('auth.me.destroy'), ['password' => 'secret']);
 
         $response->assertConflict()
-            ->assertJsonPath('message', 'The last admin cannot be deleted.');
+            ->assertJsonPath('errors.0.detail', 'The last admin cannot be deleted.');
         $this->assertModelExists($admin);
     });
 
@@ -156,7 +156,7 @@ describe('destroy', function () {
         $response = $this->deleteJson(route('auth.me.destroy'), ['password' => 'wrong']);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['password' => 'The password is incorrect.']);
+            ->assertJsonApiValidationErrors(['password' => 'The password is incorrect.']);
         $this->assertModelExists($user);
     });
 
@@ -165,7 +165,7 @@ describe('destroy', function () {
 
         $response = $this->deleteJson(route('auth.me.destroy'), ['password' => $password]);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors(['password' => $message]);
+        $response->assertUnprocessable()->assertJsonApiValidationErrors(['password' => $message]);
         $this->assertModelExists($user);
     })->with([
         'missing' => [null, 'The password field is required.'],

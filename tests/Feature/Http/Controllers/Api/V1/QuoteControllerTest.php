@@ -29,7 +29,7 @@ describe('index', function () {
         $response = $this->getJson(route('quotes.index', ['per_page' => 101]));
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['per_page' => 'The per page field must not be greater than 100.']);
+            ->assertJsonApiValidationErrors(['per_page' => 'The per page field must not be greater than 100.']);
     });
 
     it('filters quotes by author', function () {
@@ -173,7 +173,7 @@ describe('index', function () {
 
         $response = $this->getJson(route('quotes.index', $query));
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([$field => $message]);
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([$field => $message]);
     })->with([
         'author that is not a UUID' => [['filter' => ['author' => 'abc']], 'filter.author', 'The filter.author field must be a valid UUID.'],
         'category that is not a UUID' => [['filter' => ['category' => 'abc']], 'filter.category', 'The filter.category field must be a valid UUID.'],
@@ -302,7 +302,7 @@ describe('store', function () {
 
         $response = $this->postJson(route('quotes.store'), []);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([
             'content' => 'The content field is required.',
             'author_id' => 'The author id field is required.',
         ]);
@@ -314,7 +314,7 @@ describe('store', function () {
         $response = $this->postJson(route('quotes.store'), ['content' => 'To be.', 'author_id' => (string) Str::uuid7()]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+            ->assertJsonApiValidationErrors(['author_id' => 'The selected author id is invalid.']);
         $this->assertDatabaseEmpty('quotes');
     });
 
@@ -325,7 +325,7 @@ describe('store', function () {
         $response = $this->postJson(route('quotes.store'), ['content' => 'To be.', 'author_id' => $author->id]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+            ->assertJsonApiValidationErrors(['author_id' => 'The selected author id is invalid.']);
         $this->assertDatabaseEmpty('quotes');
     });
 
@@ -340,7 +340,7 @@ describe('store', function () {
         ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
+            ->assertJsonApiValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
         $this->assertDatabaseEmpty('quotes');
     });
 
@@ -356,7 +356,7 @@ describe('store', function () {
         ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
+            ->assertJsonApiValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
         $this->assertDatabaseEmpty('quotes');
     });
 });
@@ -420,7 +420,7 @@ describe('update', function () {
         $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => $author->id]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+            ->assertJsonApiValidationErrors(['author_id' => 'The selected author id is invalid.']);
     });
 
     it('returns 422 when a new category belongs to another user', function () {
@@ -431,7 +431,7 @@ describe('update', function () {
         $response = $this->patchJson(route('quotes.update', $quote), ['categories' => [$category->id]]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
+            ->assertJsonApiValidationErrors(['categories.0' => 'The selected categories.0 is invalid.']);
     });
 
     it('lets an admin give a quote another author of the quote\'s owner', function () {
@@ -453,7 +453,7 @@ describe('update', function () {
         $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => $adminsAuthor->id]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+            ->assertJsonApiValidationErrors(['author_id' => 'The selected author id is invalid.']);
     });
 
     it('returns 403 when the user does not own the quote', function () {
@@ -481,7 +481,7 @@ describe('update', function () {
         $response = $this->patchJson(route('quotes.update', $quote), ['author_id' => (string) Str::uuid7()]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['author_id' => 'The selected author id is invalid.']);
+            ->assertJsonApiValidationErrors(['author_id' => 'The selected author id is invalid.']);
     });
 });
 

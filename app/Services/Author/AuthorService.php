@@ -8,8 +8,10 @@ use App\Exceptions\ResourceInUseException;
 use App\Models\Author;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\AllowedInclude;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -60,14 +62,28 @@ final class AuthorService
             ->withQueryString();
     }
 
+    /**
+     * @throws ValidationException
+     */
     public function create(StoreAuthorDto $payload): Author
     {
-        return Author::query()->create($payload->toArray());
+        try {
+            return Author::query()->create($payload->toArray());
+        } catch (UniqueConstraintViolationException) {
+            throw $this->nameTaken();
+        }
     }
 
+    /**
+     * @throws ValidationException
+     */
     public function update(Author $author, UpdateAuthorDto $payload): Author
     {
-        $author->update($payload->toArray());
+        try {
+            $author->update($payload->toArray());
+        } catch (UniqueConstraintViolationException) {
+            throw $this->nameTaken();
+        }
 
         return $author;
     }
@@ -107,5 +123,16 @@ final class AuthorService
     {
         $author->markAsNotValidated();
         $author->save();
+    }
+
+    /**
+     * Two requests with the same name can both pass `UniqueNameForOwner` before either one is saved. The second one
+     * then hits the `(created_by, lower(name))` unique index, and gets the rule's 422 instead of a 500.
+     */
+    private function nameTaken(): ValidationException
+    {
+        return ValidationException::withMessages([
+            'name' => __('validation.unique', ['attribute' => 'name']),
+        ]);
     }
 }

@@ -52,7 +52,7 @@ describe('store', function () {
         $response = $this->postJson(route('auth.password.reset'), $payload);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['token' => 'This password reset token is invalid.']);
+            ->assertJsonApiValidationErrors(['token' => 'This password reset token is invalid.']);
     });
 
     it('returns 422 with the same message and keeps the password when the reset cannot be verified', function (string $email, ?string $token, int $minutesLater) {
@@ -68,7 +68,7 @@ describe('store', function () {
         ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['token' => 'This password reset token is invalid.']);
+            ->assertJsonApiValidationErrors(['token' => 'This password reset token is invalid.']);
         expect(Hash::check('secret', $user->fresh()->password))->toBeTrue();
     })->with([
         'wrong token' => ['jane@example.com', 'wrong-token', 0],
@@ -79,7 +79,7 @@ describe('store', function () {
     it('returns 422 when the token, email and password are missing', function () {
         $response = $this->postJson(route('auth.password.reset'), []);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([
             'token' => 'The token field is required.',
             'email' => 'The email field is required.',
             'password' => 'The password field is required.',
@@ -97,7 +97,7 @@ describe('store', function () {
         ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['password' => 'The password field confirmation does not match.']);
+            ->assertJsonApiValidationErrors(['password' => 'The password field confirmation does not match.']);
     });
 
     it('returns 429 after 5 attempts in a minute', function () {

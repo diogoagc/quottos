@@ -3,6 +3,11 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -13,7 +18,65 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->throttleApi();
+
+        /**
+         * The app has no login page, so `auth:sanctum` answers guests with a 401 instead of redirecting them to a
+         * `login` route that doesn't exist.
+         */
+        $middleware->redirectGuestsTo(null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        /**
+         * The API answers in JSON whatever the `Accept` header says, so it never returns an HTML page or a redirect.
+         */
+        $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('api/*') || $request->expectsJson());
+
+        /**
+         * Turn the API's JSON errors into JSON:API error objects: `{"errors": [{status, title, detail, source, meta}]}`.
+         *
+         * - A 422 has one error per message. Body fields are named by a JSON pointer (`/categories/0`), and query
+         *   parameters of GET requests by their name (`filter[category]`).
+         * - Every 404 says "Resource not found.", so the message never names a model class or tells a private record
+         *   apart from a missing one.
+         * - With `APP_DEBUG` on, the exception, file, line and trace go in `meta`.
+         *
+         * Laravel renders the response first, so its status code and headers (`Retry-After`, `Allow`, …) are kept.
+         */
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
+            if (! $request->is('api/*') || ! $response instanceof JsonResponse || $response->getStatusCode() < 400) {
+                return $response;
+            }
+
+            $status = $response->getStatusCode();
+            $body = (array) $response->getData(true);
+
+            $error = [
+                'status' => (string) $status,
+                'title' => Response::$statusTexts[$status] ?? 'Error',
+            ];
+
+            $source = fn (string $field): array => $request->isMethodSafe()
+                ? ['parameter' => Str::of($field)->explode('.')->reduce(
+                    fn (?string $name, string $segment): string => $name === null ? $segment : "{$name}[{$segment}]",
+                )]
+                : ['pointer' => '/'.str_replace('.', '/', $field)];
+
+            $errors = $status === 422 && ! empty($body['errors'])
+                ? collect($body['errors'])
+                    ->flatMap(fn (array $messages, string $field): array => array_map(
+                        fn (string $message): array => [...$error, 'detail' => $message, 'source' => $source($field)],
+                        $messages,
+                    ))
+                    ->values()
+                    ->all()
+                : [array_filter([
+                    ...$error,
+                    'detail' => $status === 404 ? 'Resource not found.' : ($body['message'] ?? $error['title']),
+                    'meta' => Arr::except($body, ['message', 'errors']),
+                ])];
+
+            return $response
+                ->setData(['errors' => $errors])
+                ->header('Content-Type', 'application/vnd.api+json');
+        });
     })->create();

@@ -45,7 +45,7 @@ it('does not let a user register as an admin', function () {
 it('returns 422 when the name, email and password are missing', function () {
     $response = $this->postJson(route('auth.register'), []);
 
-    $response->assertUnprocessable()->assertJsonValidationErrors([
+    $response->assertUnprocessable()->assertJsonApiValidationErrors([
         'name' => 'The name field is required.',
         'email' => 'The email field is required.',
         'password' => 'The password field is required.',
@@ -63,7 +63,7 @@ it('returns 422 when the email is already taken, whatever its case', function ()
     ]);
 
     $response->assertUnprocessable()
-        ->assertJsonValidationErrors(['email' => 'The email has already been taken.']);
+        ->assertJsonApiValidationErrors(['email' => 'The email has already been taken.']);
 });
 
 it('returns 422 when the password confirmation does not match', function () {
@@ -75,7 +75,7 @@ it('returns 422 when the password confirmation does not match', function () {
     ]);
 
     $response->assertUnprocessable()
-        ->assertJsonValidationErrors(['password' => 'The password field confirmation does not match.']);
+        ->assertJsonApiValidationErrors(['password' => 'The password field confirmation does not match.']);
     $this->assertDatabaseEmpty('users');
 });
 

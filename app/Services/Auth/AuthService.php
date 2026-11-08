@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -14,16 +15,27 @@ final class AuthService
     /**
      * The password is stored as given; the model's `hashed` cast hashes it on save.
      *
+     * Two requests with the same email can both pass the `unique` rule before either one is saved. The second one then
+     * hits the unique index, and gets the rule's 422 instead of a 500.
+     *
      * @param  array{name: string, email: string, password: string}  $data
      * @return array{user: User, token: string}
+     *
+     * @throws ValidationException
      */
     public function register(array $data): array
     {
-        $user = User::query()->create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => $data['password'],
-        ]);
+        try {
+            $user = User::query()->create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => $data['password'],
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'email' => __('validation.unique', ['attribute' => 'email']),
+            ]);
+        }
 
         return [
             'user' => $user,

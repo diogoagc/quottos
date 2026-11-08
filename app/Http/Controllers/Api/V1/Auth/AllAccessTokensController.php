@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Services\Auth\AuthService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 final class AllAccessTokensController extends Controller
 {
@@ -18,12 +18,10 @@ final class AllAccessTokensController extends Controller
      *
      * Revoke every access token of the user, including the one used for this request.
      */
-    public function destroy(Request $request): JsonResponse
+    public function destroy(Request $request): Response
     {
         $this->authService->logoutAllDevices($request->user());
 
-        return response()->json([
-            'message' => 'Logged out of all devices.',
-        ]);
+        return response()->noContent();
     }
 }

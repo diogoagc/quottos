@@ -52,7 +52,7 @@ describe('store', function () {
     it('returns 422 when the email is missing or invalid', function (array $payload, string $message) {
         $response = $this->postJson(route('auth.password.forgot'), $payload);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors(['email' => $message]);
+        $response->assertUnprocessable()->assertJsonApiValidationErrors(['email' => $message]);
     })->with([
         'missing' => [[], 'The email field is required.'],
         'not an email' => [['email' => 'jane'], 'The email field must be a valid email address.'],

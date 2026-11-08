@@ -60,7 +60,7 @@ it('returns 422 when the category is not a UUID', function () {
     $response = $this->getJson(route('quotes.random', ['filter' => ['category' => 'abc']]));
 
     $response->assertUnprocessable()
-        ->assertJsonValidationErrors(['filter.category' => 'The filter.category field must be a valid UUID.']);
+        ->assertJsonApiValidationErrors(['filter.category' => 'The filter.category field must be a valid UUID.']);
 });
 
 it('returns 400 when the query asks for a filter that is not allowed', function () {

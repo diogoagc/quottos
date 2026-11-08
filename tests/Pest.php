@@ -2,7 +2,11 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Testing\Assert as PHPUnit;
+use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /*
@@ -18,6 +22,45 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(LazilyRefreshDatabase::class)
     ->in('Feature');
+
+/*
+|--------------------------------------------------------------------------
+| Response Assertions
+|--------------------------------------------------------------------------
+|
+| The API renders errors as JSON:API error objects, which Laravel's assertJsonValidationErrors() can't read.
+|
+*/
+
+/**
+ * Assert that the response has a JSON:API validation error with exactly this message for each field.
+ *
+ * Fields use dot notation, as in Laravel's validation rules. `categories.0` matches the body pointer `/categories/0`,
+ * and `filter.name` matches the query parameter `filter[name]`.
+ *
+ * @param  array<string, string>  $errors
+ */
+TestResponse::macro('assertJsonApiValidationErrors', function (array $errors): TestResponse {
+    /** @var TestResponse<Response> $this */
+    $actualErrors = collect($this->json('errors'));
+
+    foreach ($errors as $field => $message) {
+        $pointer = '/'.str_replace('.', '/', $field);
+        $parameter = Str::of($field)->explode('.')->reduce(
+            fn (?string $name, string $segment): string => $name === null ? $segment : "{$name}[{$segment}]",
+        );
+
+        $hasError = $actualErrors->contains(fn (array $error): bool => ($error['detail'] ?? null) === $message
+            && in_array($error['source']['pointer'] ?? $error['source']['parameter'] ?? null, [$pointer, $parameter], true));
+
+        PHPUnit::assertTrue(
+            $hasError,
+            "Failed to find the validation error [{$message}] for [{$field}] in:\n".json_encode($actualErrors, JSON_PRETTY_PRINT),
+        );
+    }
+
+    return $this;
+});
 
 /*
 |--------------------------------------------------------------------------

@@ -49,7 +49,7 @@ describe('index', function () {
         $response = $this->getJson(route('users.index', ['per_page' => 101]));
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['per_page' => 'The per page field must not be greater than 100.']);
+            ->assertJsonApiValidationErrors(['per_page' => 'The per page field must not be greater than 100.']);
     });
 
     it('filters users by name case-insensitively without splitting the term on commas', function () {
@@ -126,7 +126,7 @@ describe('index', function () {
 
         $response = $this->getJson(route('users.index', $query));
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([$field => $message]);
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([$field => $message]);
     })->with([
         'name longer than 255 characters' => [['filter' => ['name' => str_repeat('a', 256)]], 'filter.name', 'The filter.name field must not be greater than 255 characters.'],
         'email longer than 255 characters' => [['filter' => ['email' => str_repeat('a', 256)]], 'filter.email', 'The filter.email field must not be greater than 255 characters.'],
@@ -270,7 +270,7 @@ describe('update', function () {
         $response = $this->patchJson(route('users.update', $admin), ['name' => 'Renamed', 'is_admin' => false]);
 
         $response->assertConflict()
-            ->assertJsonPath('message', 'The last admin cannot be demoted.');
+            ->assertJsonPath('errors.0.detail', 'The last admin cannot be demoted.');
         expect($admin->fresh())
             ->isAdmin()->toBeTrue()
             ->name->toBe($originalName);
@@ -312,7 +312,7 @@ describe('update', function () {
         $response = $this->patchJson(route('users.update', $user), ['email' => 'ADA@lovelace.test']);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['email' => 'The email has already been taken.']);
+            ->assertJsonApiValidationErrors(['email' => 'The email has already been taken.']);
         expect($user->fresh()->email)->toBe('alan@turing.test');
     });
 
@@ -322,7 +322,7 @@ describe('update', function () {
 
         $response = $this->patchJson(route('users.update', $user), [$field => $value]);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([$field => $message]);
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([$field => $message]);
     })->with([
         'name that is not a string' => ['name', ['Ada'], 'The name field must be a string.'],
         'name longer than 255 characters' => ['name', str_repeat('a', 256), 'The name field must not be greater than 255 characters.'],
@@ -383,7 +383,7 @@ describe('destroy', function () {
         $response = $this->deleteJson(route('users.destroy', $admin));
 
         $response->assertConflict()
-            ->assertJsonPath('message', 'The last admin cannot be deleted.');
+            ->assertJsonPath('errors.0.detail', 'The last admin cannot be deleted.');
         $this->assertModelExists($admin);
     });
 

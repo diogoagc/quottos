@@ -57,7 +57,7 @@ describe('update', function () {
         ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['current_password' => 'The password is incorrect.']);
+            ->assertJsonApiValidationErrors(['current_password' => 'The password is incorrect.']);
         expect(Hash::check('secret', $user->fresh()->password))->toBeTrue();
     });
 
@@ -71,7 +71,7 @@ describe('update', function () {
         ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['current_password' => 'The current password field must be a string.']);
+            ->assertJsonApiValidationErrors(['current_password' => 'The current password field must be a string.']);
     });
 
     it('returns 422 when the passwords are missing', function () {
@@ -79,7 +79,7 @@ describe('update', function () {
 
         $response = $this->putJson(route('auth.password.update'), []);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([
             'current_password' => 'The current password field is required.',
             'password' => 'The password field is required.',
         ]);
@@ -95,7 +95,7 @@ describe('update', function () {
         ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['password' => 'The password field confirmation does not match.']);
+            ->assertJsonApiValidationErrors(['password' => 'The password field confirmation does not match.']);
         expect(Hash::check('secret', $user->fresh()->password))->toBeTrue();
     });
 

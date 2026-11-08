@@ -46,7 +46,7 @@ describe('index', function () {
         $response = $this->getJson(route('authors.index', ['per_page' => 101]));
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['per_page' => 'The per page field must not be greater than 100.']);
+            ->assertJsonApiValidationErrors(['per_page' => 'The per page field must not be greater than 100.']);
     });
 
     it('filters authors by name case-insensitively without splitting the term on commas', function () {
@@ -147,7 +147,7 @@ describe('index', function () {
 
         $response = $this->getJson(route('authors.index', $query));
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([$field => $message]);
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([$field => $message]);
     })->with([
         'name longer than 255 characters' => [['filter' => ['name' => str_repeat('a', 256)]], 'filter.name', 'The filter.name field must not be greater than 255 characters.'],
         'mine that is not a boolean' => [['filter' => ['mine' => 'maybe']], 'filter.mine', 'The selected filter.mine is invalid.'],
@@ -260,7 +260,7 @@ describe('store', function () {
         $response = $this->postJson(route('authors.store'), ['name' => 'ALBERT einstein']);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
+            ->assertJsonApiValidationErrors(['name' => 'The name has already been taken.']);
         $this->assertDatabaseCount('authors', 1);
     });
 
@@ -283,7 +283,7 @@ describe('store', function () {
 
         $response = $this->postJson(route('authors.store'), ['name' => $name]);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors(['name' => $message]);
+        $response->assertUnprocessable()->assertJsonApiValidationErrors(['name' => $message]);
         $this->assertDatabaseEmpty('authors');
     })->with([
         'missing' => [null, 'The name field is required.'],
@@ -329,7 +329,7 @@ describe('update', function () {
         $response = $this->patchJson(route('authors.update', $author), ['name' => 'ALBERT einstein']);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
+            ->assertJsonApiValidationErrors(['name' => 'The name has already been taken.']);
         expect($author->fresh()->name)->toBe('Isaac Newton');
     });
 
@@ -361,7 +361,7 @@ describe('update', function () {
         $response = $this->patchJson(route('authors.update', $author), ['name' => 'Albert Einstein']);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['name' => 'The name has already been taken.']);
+            ->assertJsonApiValidationErrors(['name' => 'The name has already been taken.']);
     });
 
     it('returns 404 when the author does not exist', function () {
@@ -379,7 +379,7 @@ describe('update', function () {
         $response = $this->patchJson(route('authors.update', $author), ['name' => str_repeat('a', 256)]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['name' => 'The name field must not be greater than 255 characters.']);
+            ->assertJsonApiValidationErrors(['name' => 'The name field must not be greater than 255 characters.']);
     });
 });
 
@@ -428,7 +428,7 @@ describe('destroy', function () {
         $response = $this->deleteJson(route('authors.destroy', $author));
 
         $response->assertConflict()
-            ->assertJsonPath('message', 'This author cannot be deleted while it still has quotes.');
+            ->assertJsonPath('errors.0.detail', 'This author cannot be deleted while it still has quotes.');
         $this->assertModelExists($author);
     });
 });

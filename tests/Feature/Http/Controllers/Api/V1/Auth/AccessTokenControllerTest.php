@@ -29,7 +29,7 @@ describe('store', function () {
         $response = $this->postJson(route('auth.login'), ['email' => $email, 'password' => $password]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['email' => 'The provided credentials are incorrect.']);
+            ->assertJsonApiValidationErrors(['email' => 'The provided credentials are incorrect.']);
     })->with([
         'wrong password' => ['jane@example.com', 'wrong'],
         'unknown email' => ['john@example.com', 'secret'],
@@ -38,7 +38,7 @@ describe('store', function () {
     it('returns 422 when the email and password are missing', function () {
         $response = $this->postJson(route('auth.login'), []);
 
-        $response->assertUnprocessable()->assertJsonValidationErrors([
+        $response->assertUnprocessable()->assertJsonApiValidationErrors([
             'email' => 'The email field is required.',
             'password' => 'The password field is required.',
         ]);
@@ -68,7 +68,7 @@ describe('destroy', function () {
 
         $response = $this->withToken($token)->postJson(route('auth.logout'));
 
-        $response->assertOk()->assertJsonPath('message', 'Logged out successfully.');
+        $response->assertNoContent();
         expect($user->tokens()->exists())->toBeFalse();
     });
 
@@ -79,7 +79,7 @@ describe('destroy', function () {
 
         $response = $this->withToken($token)->postJson(route('auth.logout'));
 
-        $response->assertOk();
+        $response->assertNoContent();
         expect($user->tokens()->pluck('name')->all())->toBe(['other_device']);
     });
 });

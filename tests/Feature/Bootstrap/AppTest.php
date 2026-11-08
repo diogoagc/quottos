@@ -1,0 +1,139 @@
+<?php
+
+use App\Models\Author;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+describe('errors', function () {
+    beforeEach(function () {
+        config(['app.debug' => false]);
+    });
+
+    it('returns a JSON:API 401 to a guest who sends no Accept header', function () {
+        $response = $this->get(route('authors.index'));
+
+        $response->assertUnauthorized()
+            ->assertHeader('Content-Type', 'application/vnd.api+json')
+            ->assertExactJson(['errors' => [
+                ['status' => '401', 'title' => 'Unauthorized', 'detail' => 'Unauthenticated.'],
+            ]]);
+    });
+
+    it('returns a JSON:API 422 instead of a redirect when a request without an Accept header fails validation', function () {
+        $response = $this->post(route('auth.register'), [
+            'name' => 'Jane Doe',
+            'password' => 'secret',
+            'password_confirmation' => 'secret',
+        ]);
+
+        $response->assertUnprocessable()->assertExactJson(['errors' => [[
+            'status' => '422',
+            'title' => 'Unprocessable Content',
+            'detail' => 'The email field is required.',
+            'source' => ['pointer' => '/email'],
+        ]]]);
+    });
+
+    it('points to a nested body field that fails validation', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+
+        $response = $this->postJson(route('quotes.store'), [
+            'content' => 'Imagination is more important than knowledge.',
+            'author_id' => $author->id,
+            'categories' => [(string) Str::uuid7()],
+        ]);
+
+        $response->assertUnprocessable()->assertExactJson(['errors' => [[
+            'status' => '422',
+            'title' => 'Unprocessable Content',
+            'detail' => 'The selected categories.0 is invalid.',
+            'source' => ['pointer' => '/categories/0'],
+        ]]]);
+    });
+
+    it('names the query parameter that fails validation on a GET request', function () {
+        actingAsUser();
+
+        $response = $this->getJson(route('authors.index', ['filter' => ['mine' => 'maybe']]));
+
+        $response->assertUnprocessable()->assertExactJson(['errors' => [[
+            'status' => '422',
+            'title' => 'Unprocessable Content',
+            'detail' => 'The selected filter.mine is invalid.',
+            'source' => ['parameter' => 'filter[mine]'],
+        ]]]);
+    });
+
+    it('returns 404 with the same detail and no model class when :dataset', function (string $url) {
+        actingAsUser();
+
+        $response = $this->getJson($url);
+
+        $response->assertNotFound()->assertExactJson(['errors' => [
+            ['status' => '404', 'title' => 'Not Found', 'detail' => 'Resource not found.'],
+        ]]);
+    })->with([
+        'the author does not exist' => fn (): string => route('authors.show', (string) Str::uuid7()),
+        'the author belongs to another user' => fn (): string => route('authors.show', Author::factory()->create()),
+        'the route does not exist' => fn (): string => url('api/v1/unknown'),
+    ]);
+
+    it('keeps the Retry-After header on a JSON:API 429', function () {
+        $this->freezeTime();
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
+        }
+
+        $response = $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
+
+        $response->assertTooManyRequests()
+            ->assertHeader('Retry-After', 60)
+            ->assertExactJson(['errors' => [
+                ['status' => '429', 'title' => 'Too Many Requests', 'detail' => 'Too Many Attempts.'],
+            ]]);
+    });
+
+    it('returns a JSON:API 500 without the exception details, and still reports the exception', function () {
+        Exceptions::fake();
+        Route::get('api/v1/failing', fn () => throw new RuntimeException('The database password is hunter2.'));
+
+        $response = $this->getJson('api/v1/failing');
+
+        $response->assertInternalServerError()->assertExactJson(['errors' => [
+            ['status' => '500', 'title' => 'Internal Server Error', 'detail' => 'Server Error'],
+        ]]);
+        Exceptions::assertReported(RuntimeException::class);
+    });
+
+    it('adds the exception, file, line and trace to the meta of an error when debug is on', function () {
+        config(['app.debug' => true]);
+        Route::get('api/v1/failing', fn () => throw new RuntimeException('Something broke.'));
+
+        $response = $this->getJson('api/v1/failing');
+
+        $response->assertInternalServerError()
+            ->assertJsonPath('errors.0.detail', 'Something broke.')
+            ->assertJsonPath('errors.0.meta.exception', RuntimeException::class)
+            ->assertJsonStructure(['errors' => [['meta' => ['exception', 'file', 'line', 'trace']]]]);
+    });
+});
+
+describe('rate limiting', function () {
+    it('applies the api rate limiter to every API route', function () {
+        $routesWithoutLimiter = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'api/'))
+            ->reject(fn (RoutingRoute $route): bool => in_array(
+                ThrottleRequests::class.':api',
+                Route::gatherRouteMiddleware($route),
+                true,
+            ))
+            ->map(fn (RoutingRoute $route): string => $route->uri());
+
+        expect($routesWithoutLimiter)->toBeEmpty();
+    });
+});
