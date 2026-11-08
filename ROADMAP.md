@@ -281,7 +281,8 @@ Each feature ships with its tests.
   - `PATCH /auth/user` takes `name` and `email` and reuses `UserService::update()`. `is_admin` isn't among its rules, so users can't promote themselves.
   - `PUT /auth/password` checks `current_password` and keeps only the token of the request. `DELETE /auth/user` checks `password` and reuses `UserService::delete()`, so the last admin gets a `409`.
   - Both password checks share a `throttle:current-password` limiter (5/min per user), so a stolen token can't guess the password at the API rate.
-- [ ] **CORS:** run `php artisan config:publish cors` and read `allowed_origins` from `CORS_ALLOWED_ORIGINS`.
+- [X] **CORS:** run `php artisan config:publish cors` and read `allowed_origins` from `CORS_ALLOWED_ORIGINS`.
+  - The variable takes a comma-separated list, and spaces around the commas are trimmed. It defaults to `*`: the API uses Bearer tokens instead of cookies (`supports_credentials` stays `false`), so another origin can only send a token it already holds.
 - [ ] **Password Recovery:** password should be recoverable without UI.
 
 ### Phase 5: Docs, CI & guardrails
