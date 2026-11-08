@@ -277,7 +277,10 @@ Each feature ships with its tests.
   - `PATCH` takes `name`, `email` (lowercased, unique) and `is_admin`. The list filters by `name`, `email` and `admin`, and sorts by `created_at`, `name` and `email`.
   - Demoting or deleting the last admin returns `409` (`LastAdminException`). The admin rows are locked first, so two admins removing each other at the same time can't both succeed.
   - Deleting a user revokes their tokens. Their authors, categories and quotes stay, with `created_by` set to null.
-- [ ] **Profile (optional):** `PATCH /auth/user`, `PUT /auth/password` (revokes the other tokens), `DELETE /auth/user` and `POST /auth/logout-all`.
+- [X] **Profile (optional):** `PATCH /auth/user`, `PUT /auth/password` (revokes the other tokens), `DELETE /auth/user` and `POST /auth/logout-all`.
+  - `PATCH /auth/user` takes `name` and `email` and reuses `UserService::update()`. `is_admin` isn't among its rules, so users can't promote themselves.
+  - `PUT /auth/password` checks `current_password` and keeps only the token of the request. `DELETE /auth/user` checks `password` and reuses `UserService::delete()`, so the last admin gets a `409`.
+  - Both password checks share a `throttle:current-password` limiter (5/min per user), so a stolen token can't guess the password at the API rate.
 - [ ] **CORS:** run `php artisan config:publish cors` and read `allowed_origins` from `CORS_ALLOWED_ORIGINS`.
 - [ ] **Password Recovery:** password should be recoverable without UI.
 
@@ -331,7 +334,11 @@ All endpoints use the `/api/v1` prefix. `{resource}` is `authors`, `categories` 
 | `POST` | `/auth/register` | guest (`throttle:register`) |
 | `POST` | `/auth/login` | guest (`throttle:login`) |
 | `POST` | `/auth/logout` | user |
+| `POST` | `/auth/logout-all` | user |
 | `GET` | `/auth/user` | user |
+| `PATCH` | `/auth/user` | user |
+| `DELETE` | `/auth/user` | user (`throttle:current-password`, `409` for the last admin) |
+| `PUT` | `/auth/password` | user (`throttle:current-password`) |
 | `GET` | `/quotes/random` | public |
 | `GET` | `/{resource}` | user (`filter`, `sort`, `include`, `page`) |
 | `GET` | `/{resource}/{id}` | user |

@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
+use App\Http\Controllers\Api\V1\Auth\AllAccessTokensController;
 use App\Http\Controllers\Api\V1\Auth\CurrentUserController;
+use App\Http\Controllers\Api\V1\Auth\PasswordController;
 use App\Http\Controllers\Api\V1\Auth\RegisteredUserController;
 use App\Http\Controllers\Api\V1\AuthorController;
 use App\Http\Controllers\Api\V1\AuthorValidationController;
@@ -20,7 +22,11 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', [AccessTokenController::class, 'destroy'])->name('logout');
+            Route::post('/logout-all', [AllAccessTokensController::class, 'destroy'])->name('logout-all');
             Route::get('/user', [CurrentUserController::class, 'show'])->name('me');
+            Route::patch('/user', [CurrentUserController::class, 'update'])->name('me.update');
+            Route::delete('/user', [CurrentUserController::class, 'destroy'])->middleware('throttle:current-password')->name('me.destroy');
+            Route::put('/password', [PasswordController::class, 'update'])->middleware('throttle:current-password')->name('password.update');
         });
     });
 

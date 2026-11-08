@@ -78,6 +78,13 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('register', fn (Request $request): Limit => Limit::perMinute(5)
             ->by($request->ip()));
+
+        /**
+         * Endpoints that check the current password would otherwise let a stolen token guess it at the API rate.
+         * They share one bucket per user, as strict as login.
+         */
+        RateLimiter::for('current-password', fn (Request $request): Limit => Limit::perMinute(5)
+            ->by($request->user()?->id ?: $request->ip()));
     }
 
     /**

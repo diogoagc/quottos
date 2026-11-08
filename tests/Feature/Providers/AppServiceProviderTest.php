@@ -2,11 +2,13 @@
 
 use App\Models\Author;
 use App\Models\Quote;
+use App\Models\User;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Sanctum\Sanctum;
 
 describe('rate limiting', function () {
     it('returns 429 after 60 API requests in a minute', function () {
@@ -17,6 +19,22 @@ describe('rate limiting', function () {
         }
 
         $response = $this->getJson(route('authors.index'));
+
+        $response->assertTooManyRequests();
+    });
+
+    it('shares 5 password checks a minute between changing the password and deleting the account', function () {
+        Sanctum::actingAs(User::factory()->create(['password' => 'secret']));
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->deleteJson(route('auth.me.destroy'), ['password' => 'wrong']);
+        }
+
+        $response = $this->putJson(route('auth.password.update'), [
+            'current_password' => 'wrong',
+            'password' => 'new-secret',
+            'password_confirmation' => 'new-secret',
+        ]);
 
         $response->assertTooManyRequests();
     });
