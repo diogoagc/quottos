@@ -19,8 +19,8 @@
 Quottos should be a small, **practical reference API** built the Laravel way:
 
 - **Quotes API.** Users register, then create their own **authors**, **categories** and **quotes**.
-- **Read everything, write only your own.** Any user can fetch anyone's content, but only the owner can change it.
-- **Two roles.** `admin` can do anything. `user` owns their content and can read everyone's.
+- **Public quotes, private catalogs.** Any user can read anyone's quotes, but only the owner can change them. Authors and categories are private to their creator, with names unique per owner, and a quote can only use its creator's authors and categories.
+- **Two roles.** `admin` can do anything. `user` owns their content and can read everyone's quotes.
 - **Responses follow JSON:API** and are versioned under `/api/v1`. Scramble documents the API, Pest tests cover it, and Pint + Larastan check it in CI.
 - **Dependencies stay on their latest versions.**
 
@@ -169,7 +169,7 @@ My recommendation is in **bold**, and the guide below assumes it. Change it here
 
 | Question | Options | Recommendation |
 |---|---|---|
-| Are authors and categories **shared** or **private**? | Shared catalog / private per user | **Shared, with unique names.** This is how the app works today, and it avoids five copies of "Albert Einstein". |
+| Are authors and categories **shared** or **private**? | Shared catalog / private per user | **Private per user, with names unique per owner (ignoring case).** Each user keeps a clean catalog, and quotes can only use their creator's authors and categories. |
 | What happens when an author or category that **still has quotes** is deleted? | Cascade (today) / block / soft delete | **Block it with `409 Conflict` for everyone.** The quotes must be deleted or moved first. |
 | What does **"validated"** mean? | Admin approval before others can see it / a "verified" badge / drop it | **A verified badge.** Only admins can set it, everyone still sees everything, and it can be filtered with `filter[validated]=1`. |
 | Are **reads public** (no token needed)? | All public / only `random` public / all private | **Everything private except `GET /quotes/random`.** |
@@ -224,6 +224,7 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
   - Add `shouldRenderJsonWhen(fn ($request) => $request->is('api/*') || $request->expectsJson())`.
   - Render JSON:API errors (`{"errors":[{"status","title","detail","source":{"pointer"}}]}`) for 401, 403, 404, 409, 422, 429 and 500.
   - 404 says only "Resource not found". 500 shows details only when `APP_DEBUG` is on.
+  - Render `UniqueConstraintViolationException` as `422` on `name`. Two identical creates sent at the same moment both pass `UniqueNameForOwner`, and the second one hits the `(created_by, lower(name))` index, which is a 500 today.
 - [ ] **B8:** Read `expiration` from `SANCTUM_EXPIRATION` (e.g. 30 days) in `config/sanctum.php` and `.env.example`. Schedule `sanctum:prune-expired --hours=24` daily in `routes/console.php`.
 - [X] **B10:** Add `casts()` to the three models: `validated_at` → `datetime`, and `created_by` / `validated_by` → `integer`.
 - [X] **B11:** In `DatabaseSeeder`:
@@ -264,7 +265,7 @@ Each feature ships with its tests.
     - quotes: `author`, `categories`, `creator`
     - authors and categories: `quotes`, `creator`
   - The includes are eager-loaded, which **fixes B9**.
-- [ ] Make author and category names **unique**: `Rule::unique()` on store, and the same rule with `->ignore()` on update.
+- [X] Make author and category names **unique per owner, ignoring case**: the `UniqueNameForOwner` rule on store and update (ignoring the record being renamed), backed by a unique `(created_by, lower(name))` index. `Rule::unique()` can't ignore case. Quotes only accept their creator's authors and categories (`Rule::exists()->where('created_by', …)`).
 - [ ] **Resources:**
   - All three: add `created_at`, `updated_at`, `is_validated` and the `creator` relationship.
   - Authors and categories: add the `quotes` relationship.
@@ -334,3 +335,5 @@ All endpoints use the `/api/v1` prefix. `{resource}` is `authors`, `categories` 
 | `DELETE` | `/{resource}/{id}` | owner or admin (`409` while it still has quotes) |
 | `POST/DELETE` | `/{resource}/{id}/validation` | admin |
 | `GET/PATCH/DELETE` | `/users[/{id}]` | admin |
+
+Authors and categories are private: `GET /authors` and `GET /categories` list only the caller's own records (admins see all), and `GET /authors/{id}` / `GET /categories/{id}` return `404` to anyone but the owner or an admin.
