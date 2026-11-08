@@ -13,6 +13,8 @@ class UserResource extends JsonApiResource
 {
     /**
      * The resource's relationships.
+     *
+     * @var array<string, class-string<JsonApiResource>>
      */
     public $relationships = [
         // ...

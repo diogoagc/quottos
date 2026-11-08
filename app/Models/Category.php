@@ -27,7 +27,10 @@ use Illuminate\Support\Carbon;
 final class Category extends Model
 {
     use HasCreator;
+
+    /** @use HasFactory<CategoryFactory> */
     use HasFactory;
+
     use HasUniqueSlug;
     use HasUuids;
     use HasValidator;

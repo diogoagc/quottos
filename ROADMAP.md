@@ -191,7 +191,7 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
 - [X] Run `composer update -W`. This refreshes the lock file (fixes B13) and bumps Laravel and Scramble.
 - [X] Upgrade to **Pest 5** with `composer require --dev pestphp/pest:^5.0 pestphp/pest-plugin-laravel:^5.0 -W`. Then follow Pest's upgrade guide and update the `phpunit.xml` schema.
 - [X] Run `php artisan boost:update` so CLAUDE.md and AGENTS.md say PHP 8.5.
-- [ ] Install Larastan with `composer require --dev larastan/larastan`. Add a `phpstan.neon` (**level 5** on `app/`) and a `composer analyse` script.
+- [X] Install Larastan with `composer require --dev larastan/larastan`. Add a `phpstan.neon` (**level 5** on `app/`) and a `composer analyse` script.
 - [X] Make `composer test` run Pint `--test`, then `analyse`, then `php artisan test`.
 - [ ] Fix the README: the stack, PHP 8.5, the Node link, and the missing `cache:clear` script.
 
@@ -300,11 +300,11 @@ Each feature ships with its tests.
     - **Yes, for everyone, guests included.** The landing page links to `/docs/api`, and the docs only describe endpoints the API already exposes. Run `php artisan scramble:cache` on deploy, so visitors don't regenerate the document on every request.
   - Add short PHPDoc summaries to the controller methods.
     - Scramble shows the first paragraph as the summary and the rest as the description, so each summary is a few words.
-- [ ] **Architecture tests:**
+- [X] **Architecture tests:**
   - `arch()->preset()->laravel()` and `arch()->preset()->security()`.
   - There are no `*Repository` classes, and services are only used by controllers and commands.
   - No `dd`, `dump` or `ray` calls.
-- [ ] **GitHub Actions** (`.github/workflows/tests.yml`): PHP 8.5, `composer install`, then Pint `--test`, Larastan and Pest.
+- [X] **GitHub Actions** (`.github/workflows/tests.yml`): PHP 8.5, `composer install`, then Pint `--test`, Larastan and Pest.
 - [ ] **Dependabot** for composer, npm and github-actions. This keeps your "always latest" rule without manual work.
 - [ ] Raise Larastan step by step (5 → 6 → … → max), fixing issues as you go.
 - [ ] Add an **API section to the README**:

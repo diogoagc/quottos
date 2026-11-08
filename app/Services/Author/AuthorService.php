@@ -36,13 +36,19 @@ final class AuthorService
         return QueryBuilder::for($authors)
             ->allowedFilters(
                 AllowedFilter::partial('name')->delimiter(''),
-                AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
-                    filter_var($value, FILTER_VALIDATE_BOOLEAN),
-                    fn (Builder $query): Builder => $query->ownedBy($user),
-                )),
-                AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
-                    ? $query->validated()
-                    : $query->notValidated()),
+                AllowedFilter::callback('mine', function (Builder $query, mixed $value) use ($user): Builder {
+                    /** @var Builder<Author> $query */
+                    return $query->when(
+                        filter_var($value, FILTER_VALIDATE_BOOLEAN),
+                        fn (Builder $query): Builder => $query->ownedBy($user),
+                    );
+                }),
+                AllowedFilter::callback('validated', function (Builder $query, mixed $value): Builder {
+                    /** @var Builder<Author> $query */
+                    return filter_var($value, FILTER_VALIDATE_BOOLEAN)
+                        ? $query->validated()
+                        : $query->notValidated();
+                }),
             )
             ->allowedSorts('created_at', 'name')
             ->defaultSort('-created_at', '-id')

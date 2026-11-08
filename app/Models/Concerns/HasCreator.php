@@ -46,7 +46,7 @@ trait HasCreator
     /**
      * Get the creator of the model.
      *
-     * @return BelongsTo<User, static>
+     * @return BelongsTo<User, $this>
      */
     public function creator(): BelongsTo
     {

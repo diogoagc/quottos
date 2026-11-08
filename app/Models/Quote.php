@@ -27,7 +27,10 @@ use Illuminate\Support\Carbon;
 final class Quote extends Model
 {
     use HasCreator;
+
+    /** @use HasFactory<QuoteFactory> */
     use HasFactory;
+
     use HasUuids;
     use HasValidator;
 

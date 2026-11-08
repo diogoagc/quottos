@@ -27,7 +27,10 @@ use Illuminate\Support\Carbon;
 final class Author extends Model
 {
     use HasCreator;
+
+    /** @use HasFactory<AuthorFactory> */
     use HasFactory;
+
     use HasUniqueSlug;
     use HasUuids;
     use HasValidator;

@@ -32,13 +32,19 @@ final class QuoteService
             ->allowedFilters(
                 AllowedFilter::exact('author', 'author_id'),
                 AllowedFilter::exact('category', 'categories.id'),
-                AllowedFilter::callback('mine', fn (Builder $query, mixed $value): Builder => $query->when(
-                    filter_var($value, FILTER_VALIDATE_BOOLEAN),
-                    fn (Builder $query): Builder => $query->ownedBy($user),
-                )),
-                AllowedFilter::callback('validated', fn (Builder $query, mixed $value): Builder => filter_var($value, FILTER_VALIDATE_BOOLEAN)
-                    ? $query->validated()
-                    : $query->notValidated()),
+                AllowedFilter::callback('mine', function (Builder $query, mixed $value) use ($user): Builder {
+                    /** @var Builder<Quote> $query */
+                    return $query->when(
+                        filter_var($value, FILTER_VALIDATE_BOOLEAN),
+                        fn (Builder $query): Builder => $query->ownedBy($user),
+                    );
+                }),
+                AllowedFilter::callback('validated', function (Builder $query, mixed $value): Builder {
+                    /** @var Builder<Quote> $query */
+                    return filter_var($value, FILTER_VALIDATE_BOOLEAN)
+                        ? $query->validated()
+                        : $query->notValidated();
+                }),
                 AllowedFilter::partial('search', 'content')->delimiter(''),
             )
             ->allowedSorts('created_at', 'content')

@@ -38,7 +38,7 @@ trait HasValidator
     /**
      * Get the user that validated the model.
      *
-     * @return BelongsTo<User, static>
+     * @return BelongsTo<User, $this>
      */
     public function validator(): BelongsTo
     {

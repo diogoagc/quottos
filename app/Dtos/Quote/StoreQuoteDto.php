@@ -23,7 +23,7 @@ final readonly class StoreQuoteDto implements Arrayable
      *
      * Categories are always a list here, because a new quote has none to keep.
      *
-     * @param  array{content: string, author_id: string, categories?: list<string>|null}  $data
+     * @param  array{content: string, author_id: string, categories?: array<array-key, string>|null}  $data
      */
     public static function fromArray(array $data): self
     {

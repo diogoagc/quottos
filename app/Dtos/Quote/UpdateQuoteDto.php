@@ -29,7 +29,7 @@ final readonly class UpdateQuoteDto implements Arrayable
      *
      * Categories use array_key_exists() so that a sent [] (remove all) stays apart from a missing key (keep all).
      *
-     * @param  array{content?: string, author_id?: string, categories?: list<string>}  $data
+     * @param  array{content?: string, author_id?: string, categories?: array<array-key, string>}  $data
      */
     public static function fromArray(array $data): self
     {
