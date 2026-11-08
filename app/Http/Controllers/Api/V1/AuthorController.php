@@ -19,6 +19,11 @@ final class AuthorController extends Controller
         private readonly AuthorService $authorService
     ) {}
 
+    /**
+     * List authors.
+     *
+     * A user gets their own authors, and an admin gets every user's.
+     */
     public function index(IndexAuthorRequest $request): AnonymousResourceCollection
     {
         return AuthorResource::collection(
@@ -26,6 +31,9 @@ final class AuthorController extends Controller
         );
     }
 
+    /**
+     * Create an author.
+     */
     public function store(StoreAuthorRequest $request): AuthorResource
     {
         $author = $this->authorService->create($request->payload());
@@ -33,6 +41,9 @@ final class AuthorController extends Controller
         return new AuthorResource($author);
     }
 
+    /**
+     * Show an author.
+     */
     public function show(Author $author): AuthorResource
     {
         Gate::authorize('view', $author);
@@ -40,6 +51,9 @@ final class AuthorController extends Controller
         return new AuthorResource($author);
     }
 
+    /**
+     * Update an author.
+     */
     public function update(UpdateAuthorRequest $request, Author $author): AuthorResource
     {
         $author = $this->authorService->update($author, $request->payload());
@@ -47,6 +61,11 @@ final class AuthorController extends Controller
         return new AuthorResource($author);
     }
 
+    /**
+     * Delete an author.
+     *
+     * An author that still has quotes can't be deleted.
+     */
     public function destroy(Author $author): Response
     {
         Gate::authorize('delete', $author);

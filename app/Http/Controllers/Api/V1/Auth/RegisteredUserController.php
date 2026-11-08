@@ -15,9 +15,10 @@ final class RegisteredUserController extends Controller
     ) {}
 
     /**
-     * Register a new user and issue their first access token.
+     * Register a new user.
      *
-     * The new user is logged in for this request only, without a session, so the response shows them their own account.
+     * Issue the new user's first access token in `meta.token`. They are logged in for this request only, without
+     * a session, so the response shows them their own account.
      */
     public function store(RegisterRequest $request): UserResource
     {

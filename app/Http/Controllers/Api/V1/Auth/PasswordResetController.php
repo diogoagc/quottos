@@ -15,7 +15,10 @@ final class PasswordResetController extends Controller
     ) {}
 
     /**
-     * Set a new password with the token from the reset email and log out every device.
+     * Reset the password.
+     *
+     * Set a new password with the token from the reset email. Every access token is revoked, so every device logs in
+     * again.
      *
      * @throws ValidationException
      */

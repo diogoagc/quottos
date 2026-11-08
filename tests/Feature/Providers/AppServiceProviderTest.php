@@ -11,6 +11,17 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Sanctum\Sanctum;
 
+describe('api docs', function () {
+    it('lets a guest read the API docs in production', function () {
+        $this->app->detectEnvironment(fn (): string => 'production');
+        config(['scramble.cache.store' => 'array']);
+
+        $response = $this->get(route('scramble.docs.ui'));
+
+        $response->assertOk();
+    });
+});
+
 describe('rate limiting', function () {
     it('returns 429 after 60 API requests in a minute', function () {
         actingAsUser();

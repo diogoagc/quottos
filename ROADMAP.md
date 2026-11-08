@@ -291,12 +291,15 @@ Each feature ships with its tests.
 
 ### Phase 5: Docs, CI & guardrails
 
-- [ ] **Scramble:**
+- [X] **Scramble:**
   - Publish the config with `--tag=scramble-config`.
   - Set the title, version and description, and document only `api/v1`.
   - Add the Bearer scheme with `SecurityScheme::http('bearer')`.
+    - `MiddlewareAuthSecurityStrategy` adds it to every route behind `auth:sanctum` and marks the others public. It is set in `security_strategy` with its default scheme, because a `SecurityScheme` object in the config would break `config:cache`.
   - Decide whether the `viewApiDocs` gate allows production access.
+    - **Yes, for everyone, guests included.** The landing page links to `/docs/api`, and the docs only describe endpoints the API already exposes. Run `php artisan scramble:cache` on deploy, so visitors don't regenerate the document on every request.
   - Add short PHPDoc summaries to the controller methods.
+    - Scramble shows the first paragraph as the summary and the rest as the description, so each summary is a few words.
 - [ ] **Architecture tests:**
   - `arch()->preset()->laravel()` and `arch()->preset()->security()`.
   - There are no `*Repository` classes, and services are only used by controllers and commands.

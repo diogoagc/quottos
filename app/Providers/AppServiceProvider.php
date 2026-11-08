@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -31,11 +32,21 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->configureApiDocs();
         $this->configureCommands();
         $this->configureModels();
         $this->configurePasswordDefaults();
         $this->configurePasswordResetMail();
         $this->configureRateLimiting();
+    }
+
+    /**
+     * Let anyone, guests included, read the API docs at `/docs/api` in every environment, so the landing page can link
+     * to them. They only describe endpoints the API already exposes. Locally, Scramble lets everyone in without the gate.
+     */
+    protected function configureApiDocs(): void
+    {
+        Gate::define('viewApiDocs', fn (?User $user): bool => true);
     }
 
     /**

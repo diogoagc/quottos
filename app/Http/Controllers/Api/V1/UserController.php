@@ -18,6 +18,11 @@ final class UserController extends Controller
         private readonly UserService $userService
     ) {}
 
+    /**
+     * List users.
+     *
+     * Admins only.
+     */
     public function index(IndexUserRequest $request): AnonymousResourceCollection
     {
         return UserResource::collection(
@@ -25,6 +30,11 @@ final class UserController extends Controller
         );
     }
 
+    /**
+     * Show a user.
+     *
+     * A user can fetch their own account, and an admin can fetch any account.
+     */
     public function show(User $user): UserResource
     {
         Gate::authorize('view', $user);
@@ -32,6 +42,11 @@ final class UserController extends Controller
         return new UserResource($user);
     }
 
+    /**
+     * Update a user.
+     *
+     * Admins only. The admin flag can change too, but the last admin can't be demoted.
+     */
     public function update(UpdateUserRequest $request, User $user): UserResource
     {
         $user = $this->userService->update($user, $request->payload());
@@ -39,6 +54,12 @@ final class UserController extends Controller
         return new UserResource($user);
     }
 
+    /**
+     * Delete a user.
+     *
+     * Admins only, and the last admin can't be deleted. The user's access tokens are revoked, while their authors,
+     * categories and quotes stay without a creator.
+     */
     public function destroy(User $user): Response
     {
         Gate::authorize('delete', $user);

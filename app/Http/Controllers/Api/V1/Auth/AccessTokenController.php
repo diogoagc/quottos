@@ -18,9 +18,10 @@ final class AccessTokenController extends Controller
     ) {}
 
     /**
-     * Log in: check the credentials and issue a new access token.
+     * Log in.
      *
-     * The user is logged in for this request only, without a session, so the response shows them their own account.
+     * Check the credentials and issue a new access token in `meta.token`. The user is logged in for this request only,
+     * without a session, so the response shows them their own account.
      *
      * @throws ValidationException
      */
@@ -34,7 +35,9 @@ final class AccessTokenController extends Controller
     }
 
     /**
-     * Log out: revoke the access token used for this request.
+     * Log out.
+     *
+     * Revoke the access token used for this request.
      */
     public function destroy(Request $request): JsonResponse
     {

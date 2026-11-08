@@ -14,7 +14,9 @@ final class PasswordResetTokenController extends Controller
     ) {}
 
     /**
-     * Email a password reset token. The response is the same whether or not the email has an account.
+     * Email a password reset token.
+     *
+     * The response is the same whether or not the email has an account.
      */
     public function store(ForgotPasswordRequest $request): Response
     {

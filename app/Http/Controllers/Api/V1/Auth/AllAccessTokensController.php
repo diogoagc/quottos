@@ -14,7 +14,9 @@ final class AllAccessTokensController extends Controller
     ) {}
 
     /**
-     * Log out of all devices: revoke every access token of the user, including the one used for this request.
+     * Log out of all devices.
+     *
+     * Revoke every access token of the user, including the one used for this request.
      */
     public function destroy(Request $request): JsonResponse
     {

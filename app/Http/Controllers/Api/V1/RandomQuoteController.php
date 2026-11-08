@@ -14,7 +14,9 @@ final class RandomQuoteController extends Controller
     ) {}
 
     /**
-     * Show a random quote with its author and categories, optionally from one category.
+     * Show a random quote.
+     *
+     * The quote comes with its author and categories. `filter[category]` picks it from one category. No token needed.
      */
     public function show(RandomQuoteRequest $request): QuoteResource
     {

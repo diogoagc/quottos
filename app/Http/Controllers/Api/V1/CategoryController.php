@@ -19,6 +19,11 @@ final class CategoryController extends Controller
         private readonly CategoryService $categoryService
     ) {}
 
+    /**
+     * List categories.
+     *
+     * A user gets their own categories, and an admin gets every user's.
+     */
     public function index(IndexCategoryRequest $request): AnonymousResourceCollection
     {
         return CategoryResource::collection(
@@ -26,6 +31,9 @@ final class CategoryController extends Controller
         );
     }
 
+    /**
+     * Create a category.
+     */
     public function store(StoreCategoryRequest $request): CategoryResource
     {
         $category = $this->categoryService->create($request->payload());
@@ -33,6 +41,9 @@ final class CategoryController extends Controller
         return new CategoryResource($category);
     }
 
+    /**
+     * Show a category.
+     */
     public function show(Category $category): CategoryResource
     {
         Gate::authorize('view', $category);
@@ -40,6 +51,9 @@ final class CategoryController extends Controller
         return new CategoryResource($category);
     }
 
+    /**
+     * Update a category.
+     */
     public function update(UpdateCategoryRequest $request, Category $category): CategoryResource
     {
         $category = $this->categoryService->update($category, $request->payload());
@@ -47,6 +61,11 @@ final class CategoryController extends Controller
         return new CategoryResource($category);
     }
 
+    /**
+     * Delete a category.
+     *
+     * A category that still has quotes can't be deleted.
+     */
     public function destroy(Category $category): Response
     {
         Gate::authorize('delete', $category);

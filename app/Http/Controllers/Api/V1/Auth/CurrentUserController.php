@@ -17,7 +17,9 @@ final class CurrentUserController extends Controller
     ) {}
 
     /**
-     * Show the user the access token belongs to.
+     * Show the current user.
+     *
+     * The current user is the one the access token belongs to.
      */
     public function show(Request $request): UserResource
     {
@@ -25,7 +27,7 @@ final class CurrentUserController extends Controller
     }
 
     /**
-     * Update the name and email of the user the access token belongs to.
+     * Update the current user's name and email.
      */
     public function update(UpdateProfileRequest $request): UserResource
     {
@@ -35,9 +37,10 @@ final class CurrentUserController extends Controller
     }
 
     /**
-     * Delete the account the access token belongs to, with all of its tokens.
+     * Delete the current user's account.
      *
-     * The last admin can't delete their account, so the application always keeps an admin.
+     * All of the account's access tokens are revoked. The last admin can't delete their account, so the application
+     * always keeps an admin.
      */
     public function destroy(DeleteAccountRequest $request): Response
     {

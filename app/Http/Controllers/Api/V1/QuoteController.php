@@ -19,6 +19,11 @@ final class QuoteController extends Controller
         private readonly QuoteService $quoteService
     ) {}
 
+    /**
+     * List quotes.
+     *
+     * Every user's quotes are listed. `filter[mine]=1` keeps only the user's own.
+     */
     public function index(IndexQuoteRequest $request): AnonymousResourceCollection
     {
         return QuoteResource::collection(
@@ -26,6 +31,11 @@ final class QuoteController extends Controller
         );
     }
 
+    /**
+     * Create a quote.
+     *
+     * The author and the categories must belong to the user.
+     */
     public function store(StoreQuoteRequest $request): QuoteResource
     {
         $quote = $this->quoteService->create($request->payload());
@@ -33,6 +43,9 @@ final class QuoteController extends Controller
         return new QuoteResource($quote);
     }
 
+    /**
+     * Show a quote.
+     */
     public function show(Quote $quote): QuoteResource
     {
         Gate::authorize('view', $quote);
@@ -40,6 +53,9 @@ final class QuoteController extends Controller
         return new QuoteResource($quote);
     }
 
+    /**
+     * Update a quote.
+     */
     public function update(UpdateQuoteRequest $request, Quote $quote): QuoteResource
     {
         $quote = $this->quoteService->update($quote, $request->payload());
@@ -47,6 +63,9 @@ final class QuoteController extends Controller
         return new QuoteResource($quote);
     }
 
+    /**
+     * Delete a quote.
+     */
     public function destroy(Quote $quote): Response
     {
         Gate::authorize('delete', $quote);
