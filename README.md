@@ -4,7 +4,19 @@
 
 Its main goal is to be a clean and practical example of how to build a small API project with Laravel while keeping the codebase easy to understand and learn from.
 
-There is no user interface beyond a minimal home page. The API is documented at `/docs/api`.
+It is an API only, with no user interface: even `/` answers JSON, with the API's name and version and where it and its documentation live. The API is documented at `/docs/api`.
+
+```json
+{
+    "meta": { "name": "Quottos API", "version": "v1" },
+    "links": {
+        "self": "http://localhost:8000",
+        "api": "http://localhost:8000/api/v1",
+        "docs": "http://localhost:8000/docs/api",
+        "openapi": "http://localhost:8000/docs/api.json"
+    }
+}
+```
 
 ## Table of Contents
 

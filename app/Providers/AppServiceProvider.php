@@ -59,8 +59,8 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Let anyone, guests included, read the API docs at `/docs/api` in every environment, so the landing page can link
-     * to them. They only describe endpoints the API already exposes. Locally, Scramble lets everyone in without the gate.
+     * Let anyone, guests included, read the API docs at `/docs/api` in every environment, so the root (`/`) can link to
+     * them. They only describe endpoints the API already exposes. Locally, Scramble lets everyone in without the gate.
      *
      * Scramble assumes Laravel's error format and doesn't know about rate limits or Spatie Query Builder, so the
      * generated document is adjusted to what the API really answers.
