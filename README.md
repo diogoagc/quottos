@@ -22,7 +22,7 @@ There is no user interface beyond a minimal home page. The API is documented at 
 
 - Get random quotes at any time, no account needed!
 - Manage your own authors, categories and quotes through a versioned JSON:API
-- Admins validate content and manage users
+- Admins approve or reject content and manage users
 - Interactive API reference generated from the code
 - Clean and readable codebase for learning purposes
 
@@ -205,8 +205,7 @@ Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any
 | `GET` | `/authors/{id}`<br>`/categories/{id}` | Owner | Show yours |
 | `PATCH` | `/authors/{id}`<br>`/categories/{id}` | Owner | Update yours |
 | `DELETE` | `/authors/{id}`<br>`/categories/{id}` | Owner | Delete yours, once no quote uses it |
-| `POST` | `/quotes/{id}/validation`<br>`/authors/{id}/validation`<br>`/categories/{id}/validation` | Admin | Mark it as validated |
-| `DELETE` | `/quotes/{id}/validation`<br>`/authors/{id}/validation`<br>`/categories/{id}/validation` | Admin | Remove the validation |
+| `PUT` | `/quotes/{id}/moderation`<br>`/authors/{id}/moderation`<br>`/categories/{id}/moderation` | Admin | Approve or reject it |
 | `GET` | `/users` | Admin | List users |
 | `GET` | `/users/{id}` | Token | Show your own account |
 | `PATCH` | `/users/{id}` | Admin | Update a user, including the admin flag |
@@ -214,12 +213,22 @@ Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any
 
 On quotes, authors, categories and users, `PUT` works wherever `PATCH` does. Quotes are public to read, but only their owner can change them. Authors and categories are private: someone else's answer `404`, as if they didn't exist.
 
+### Moderation
+
+Every quote, author and category has a moderation `status`: `pending`, `approved` or `rejected`. New ones start as `pending`. An admin decides with `PUT /{quotes|authors|categories}/{id}/moderation`:
+
+```json
+{ "status": "rejected", "rejection_reason": "This quote is misattributed." }
+```
+
+`status` is `approved` or `rejected`. `rejection_reason` is optional, and only allowed with `rejected`. The response is the moderated resource, whose attributes show the `status`, the `rejection_reason` and the `moderated_at` date.
+
 ### Filtering, sorting, including and pagination
 
 The list endpoints take JSON:API-style query parameters:
 
 ```
-GET /api/v1/quotes?filter[validated]=1&sort=-created_at&include=author,categories&page=2
+GET /api/v1/quotes?filter[status]=approved&sort=-created_at&include=author,categories&page=2
 ```
 
 | Parameter | Example | What it does |
@@ -232,8 +241,8 @@ GET /api/v1/quotes?filter[validated]=1&sort=-created_at&include=author,categorie
 
 | Endpoint | Filters | Sorts | Includes |
 | --- | --- | --- | --- |
-| `GET /quotes` | `author`, `category` (ids), `search` (text in the quote), `mine`, `validated` | `created_at`, `content` | `author`, `categories`, `creator` |
-| `GET /authors`<br>`GET /categories` | `name` (partial match), `mine`, `validated` | `created_at`, `name` | `quotes`, `creator` |
+| `GET /quotes` | `author`, `category` (ids), `search` (text in the quote), `mine`, `status` | `created_at`, `content` | `author`, `categories`, `creator` |
+| `GET /authors`<br>`GET /categories` | `name` (partial match), `mine`, `status` | `created_at`, `name` | `quotes`, `creator` |
 | `GET /users` | `name`, `email` (partial match), `admin` | `created_at`, `name`, `email` | |
 | `GET /quotes/random` | `category` (id) | | Always has the author and categories |
 

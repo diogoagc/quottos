@@ -31,7 +31,9 @@ class QuoteResource extends JsonApiResource
     {
         return [
             'content',
-            'is_validated' => $this->resource->isValidated(),
+            'status',
+            'rejection_reason',
+            'moderated_at',
             'created_at',
             'updated_at',
         ];

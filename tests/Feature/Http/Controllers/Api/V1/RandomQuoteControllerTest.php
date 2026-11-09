@@ -22,7 +22,9 @@ it('returns a quote with its author and categories to a guest', function () {
         ->assertJsonPath('data.id', (string) $quote->id)
         ->assertJsonPath('data.attributes', [
             'content' => 'To be, or not to be.',
-            'is_validated' => false,
+            'status' => 'pending',
+            'rejection_reason' => null,
+            'moderated_at' => null,
             'created_at' => '2026-01-01T10:00:00.000000Z',
             'updated_at' => '2026-01-01T10:00:00.000000Z',
         ])

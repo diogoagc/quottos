@@ -74,25 +74,16 @@ describe('index', function () {
         $response->assertOk()->assertJsonCount(2, 'data');
     });
 
-    it('returns only validated quotes when validated is 1', function () {
+    it('returns only the quotes with the requested moderation status', function (string $status) {
         actingAsUser();
-        $quote = Quote::factory()->validated()->create();
-        Quote::factory()->create();
+        $pending = Quote::factory()->create();
+        $approved = Quote::factory()->approved()->create();
+        $rejected = Quote::factory()->rejected()->create();
 
-        $response = $this->getJson(route('quotes.index', ['filter' => ['validated' => 1]]));
+        $response = $this->getJson(route('quotes.index', ['filter' => ['status' => $status]]));
 
-        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
-    });
-
-    it('returns only quotes that are not validated when validated is 0', function () {
-        actingAsUser();
-        Quote::factory()->validated()->create();
-        $quote = Quote::factory()->create();
-
-        $response = $this->getJson(route('quotes.index', ['filter' => ['validated' => 0]]));
-
-        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
-    });
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) ${$status}->id]);
+    })->with(['pending', 'approved', 'rejected']);
 
     it('searches the content case-insensitively without splitting the term on commas', function () {
         actingAsUser();
@@ -180,7 +171,7 @@ describe('index', function () {
         'author that is not a UUID' => [['filter' => ['author' => 'abc']], 'filter.author', 'The filter.author field must be a valid UUID.'],
         'category that is not a UUID' => [['filter' => ['category' => 'abc']], 'filter.category', 'The filter.category field must be a valid UUID.'],
         'mine that is not a boolean' => [['filter' => ['mine' => 'maybe']], 'filter.mine', 'The selected filter.mine is invalid.'],
-        'validated that is not a boolean' => [['filter' => ['validated' => 'maybe']], 'filter.validated', 'The selected filter.validated is invalid.'],
+        'status that is unknown' => [['filter' => ['status' => 'validated']], 'filter.status', 'The selected filter.status is invalid.'],
         'search longer than 255 characters' => [['filter' => ['search' => str_repeat('a', 256)]], 'filter.search', 'The filter.search field must not be greater than 255 characters.'],
         'sort that is not a string' => [['sort' => ['content']], 'sort', 'The sort field must be a string.'],
     ]);
@@ -206,19 +197,23 @@ describe('show', function () {
             ->assertJsonPath('data.id', (string) $quote->id)
             ->assertJsonPath('data.attributes', [
                 'content' => 'To be, or not to be.',
-                'is_validated' => false,
+                'status' => 'pending',
+                'rejection_reason' => null,
+                'moderated_at' => null,
                 'created_at' => '2026-01-01T10:00:00.000000Z',
                 'updated_at' => '2026-01-01T10:00:00.000000Z',
             ]);
     });
 
-    it('marks a validated quote as validated', function () {
+    it('shows that the quote was rejected, and why', function () {
         actingAsUser();
-        $quote = Quote::factory()->validated()->create();
+        $quote = Quote::factory()->rejected(reason: 'Misattributed.')->create();
 
         $response = $this->getJson(route('quotes.show', $quote));
 
-        $response->assertOk()->assertJsonPath('data.attributes.is_validated', true);
+        $response->assertOk()
+            ->assertJsonPath('data.attributes.status', 'rejected')
+            ->assertJsonPath('data.attributes.rejection_reason', 'Misattributed.');
     });
 
     it('includes the creator without their email or admin flag for another user', function () {

@@ -4,6 +4,8 @@ namespace App\Services\Category;
 
 use App\Dtos\Category\StoreCategoryDto;
 use App\Dtos\Category\UpdateCategoryDto;
+use App\Dtos\Moderation\UpdateModerationDto;
+use App\Enums\ModerationStatus;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Category;
 use App\Models\User;
@@ -22,7 +24,7 @@ final class CategoryService
      * Paginate categories using the request's `filter`, `sort` and `include` query parameters.
      *
      * - Scope: categories are private, so users list only their own, while admins list everyone's.
-     * - Filters: `name` (partial match, commas included), `mine` (0/1, the user's categories) and `validated` (0/1).
+     * - Filters: `name` (partial match, commas included), `mine` (0/1, the user's categories) and `status` (moderation status).
      * - Sorts: `created_at` and `name`. Newest first by default.
      * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one category at a time.
      *
@@ -45,12 +47,7 @@ final class CategoryService
                         fn (Builder $query): Builder => $query->ownedBy($user),
                     );
                 }),
-                AllowedFilter::callback('validated', function (Builder $query, mixed $value): Builder {
-                    /** @var Builder<Category> $query */
-                    return filter_var($value, FILTER_VALIDATE_BOOLEAN)
-                        ? $query->validated()
-                        : $query->notValidated();
-                }),
+                AllowedFilter::exact('status'),
             )
             ->allowedSorts('created_at', 'name')
             ->defaultSort('-created_at', '-id')
@@ -107,22 +104,19 @@ final class CategoryService
     }
 
     /**
-     * A category that is already validated keeps its first validator and date.
+     * Approve or reject the category as the given admin.
      */
-    public function validate(Category $category, User $validator): Category
+    public function moderate(Category $category, User $moderator, UpdateModerationDto $payload): Category
     {
-        if (! $category->isValidated()) {
-            $category->markAsValidatedBy($validator);
-            $category->save();
+        if ($payload->status === ModerationStatus::Approved) {
+            $category->markAsApprovedBy($moderator);
+        } else {
+            $category->markAsRejectedBy($moderator, $payload->rejectionReason);
         }
 
-        return $category;
-    }
-
-    public function unvalidate(Category $category): void
-    {
-        $category->markAsNotValidated();
         $category->save();
+
+        return $category;
     }
 
     /**

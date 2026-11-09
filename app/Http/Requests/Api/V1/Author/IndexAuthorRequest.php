@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Api\V1\Author;
 
+use App\Enums\ModerationStatus;
 use App\Models\Author;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class IndexAuthorRequest extends FormRequest
 {
@@ -35,8 +37,8 @@ final class IndexAuthorRequest extends FormRequest
             'filter.name' => ['sometimes', 'string', 'max:255'],
             /** `1` keeps only your own authors (useful for admins). Also takes `true`/`false`. */
             'filter.mine' => ['sometimes', 'in:0,1,true,false'],
-            /** `1` keeps the validated authors, `0` the others. Also takes `true`/`false`. */
-            'filter.validated' => ['sometimes', 'in:0,1,true,false'],
+            /** Keep the authors with this moderation status: `pending`, `approved` or `rejected`. */
+            'filter.status' => ['sometimes', Rule::enum(ModerationStatus::class)],
             /** Comma-separated fields to sort by: `created_at`, `name`. Prefix a field with `-` to sort in descending order. Newest first by default. */
             'sort' => ['sometimes', 'string'],
             /** Comma-separated relationships to add to `included`: `quotes`, `creator`. */

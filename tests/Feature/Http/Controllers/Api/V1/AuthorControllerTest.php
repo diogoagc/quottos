@@ -79,25 +79,16 @@ describe('index', function () {
         $response->assertOk()->assertJsonCount(2, 'data');
     });
 
-    it('returns only validated authors when validated is 1', function () {
+    it('returns only the authors with the requested moderation status', function (string $status) {
         $user = actingAsUser();
-        $author = Author::factory()->for($user, 'creator')->validated()->create();
-        Author::factory()->for($user, 'creator')->create();
+        $pending = Author::factory()->for($user, 'creator')->create();
+        $approved = Author::factory()->for($user, 'creator')->approved()->create();
+        $rejected = Author::factory()->for($user, 'creator')->rejected()->create();
 
-        $response = $this->getJson(route('authors.index', ['filter' => ['validated' => 1]]));
+        $response = $this->getJson(route('authors.index', ['filter' => ['status' => $status]]));
 
-        $response->assertOk()->assertJsonPath('data.*.id', [(string) $author->id]);
-    });
-
-    it('returns only authors that are not validated when validated is 0', function () {
-        $user = actingAsUser();
-        Author::factory()->for($user, 'creator')->validated()->create();
-        $author = Author::factory()->for($user, 'creator')->create();
-
-        $response = $this->getJson(route('authors.index', ['filter' => ['validated' => 0]]));
-
-        $response->assertOk()->assertJsonPath('data.*.id', [(string) $author->id]);
-    });
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) ${$status}->id]);
+    })->with(['pending', 'approved', 'rejected']);
 
     it('sorts authors by newest first by default', function () {
         $user = actingAsUser();
@@ -153,7 +144,7 @@ describe('index', function () {
         'page that is not an integer' => [['page' => 'abc'], 'page', 'The page field must be an integer.'],
         'name longer than 255 characters' => [['filter' => ['name' => str_repeat('a', 256)]], 'filter.name', 'The filter.name field must not be greater than 255 characters.'],
         'mine that is not a boolean' => [['filter' => ['mine' => 'maybe']], 'filter.mine', 'The selected filter.mine is invalid.'],
-        'validated that is not a boolean' => [['filter' => ['validated' => 'maybe']], 'filter.validated', 'The selected filter.validated is invalid.'],
+        'status that is unknown' => [['filter' => ['status' => 'validated']], 'filter.status', 'The selected filter.status is invalid.'],
         'include that is not a string' => [['include' => ['quotes']], 'include', 'The include field must be a string.'],
     ]);
 });
@@ -179,19 +170,23 @@ describe('show', function () {
             ->assertJsonPath('data.attributes', [
                 'name' => 'Albert Einstein',
                 'slug' => 'albert-einstein',
-                'is_validated' => false,
+                'status' => 'pending',
+                'rejection_reason' => null,
+                'moderated_at' => null,
                 'created_at' => '2026-01-01T10:00:00.000000Z',
                 'updated_at' => '2026-01-01T10:00:00.000000Z',
             ]);
     });
 
-    it('marks a validated author as validated', function () {
+    it('shows that the author was rejected, and why', function () {
         $user = actingAsUser();
-        $author = Author::factory()->for($user, 'creator')->validated()->create();
+        $author = Author::factory()->for($user, 'creator')->rejected(reason: 'Misspelled.')->create();
 
         $response = $this->getJson(route('authors.show', $author));
 
-        $response->assertOk()->assertJsonPath('data.attributes.is_validated', true);
+        $response->assertOk()
+            ->assertJsonPath('data.attributes.status', 'rejected')
+            ->assertJsonPath('data.attributes.rejection_reason', 'Misspelled.');
     });
 
     it('includes the quotes and the creator when they are requested', function () {

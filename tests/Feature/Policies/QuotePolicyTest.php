@@ -27,23 +27,23 @@ it('lets the owner update and delete their quote', function (string $ability) {
     expect($owner->can($ability, $quote))->toBeTrue();
 })->with(['update', 'delete']);
 
-it('forbids other users from updating, deleting and validating a quote', function (string $ability) {
+it('forbids other users from updating, deleting and moderating a quote', function (string $ability) {
     $user = User::factory()->create();
     $quote = Quote::factory()->create();
 
     expect($user->can($ability, $quote))->toBeFalse();
-})->with(['update', 'delete', 'validate']);
+})->with(['update', 'delete', 'moderate']);
 
-it('forbids the owner from validating, restoring and force deleting their quote', function (string $ability) {
+it('forbids the owner from moderating, restoring and force deleting their quote', function (string $ability) {
     $owner = User::factory()->create();
     $quote = Quote::factory()->for($owner, 'creator')->create();
 
     expect($owner->can($ability, $quote))->toBeFalse();
-})->with(['validate', 'restore', 'forceDelete']);
+})->with(['moderate', 'restore', 'forceDelete']);
 
 it('lets an admin do anything to any quote', function (string $ability) {
     $admin = User::factory()->admin()->create();
     $quote = Quote::factory()->create();
 
     expect($admin->can($ability, $quote))->toBeTrue();
-})->with(['view', 'update', 'delete', 'validate', 'restore', 'forceDelete']);
+})->with(['view', 'update', 'delete', 'moderate', 'restore', 'forceDelete']);

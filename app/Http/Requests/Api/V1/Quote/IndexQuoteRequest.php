@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Api\V1\Quote;
 
+use App\Enums\ModerationStatus;
 use App\Models\Quote;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class IndexQuoteRequest extends FormRequest
 {
@@ -37,8 +39,8 @@ final class IndexQuoteRequest extends FormRequest
             'filter.category' => ['sometimes', 'uuid'],
             /** `1` keeps only your own quotes. Also takes `true`/`false`. */
             'filter.mine' => ['sometimes', 'in:0,1,true,false'],
-            /** `1` keeps the validated quotes, `0` the others. Also takes `true`/`false`. */
-            'filter.validated' => ['sometimes', 'in:0,1,true,false'],
+            /** Keep the quotes with this moderation status: `pending`, `approved` or `rejected`. */
+            'filter.status' => ['sometimes', Rule::enum(ModerationStatus::class)],
             /** Keep the quotes whose content contains this text, ignoring case. */
             'filter.search' => ['sometimes', 'string', 'max:255'],
             /** Comma-separated fields to sort by: `created_at`, `content`. Prefix a field with `-` to sort in descending order. Newest first by default. */

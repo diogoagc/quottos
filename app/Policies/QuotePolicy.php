@@ -64,9 +64,9 @@ final class QuotePolicy
     }
 
     /**
-     * Determine whether the user can validate the model or remove its validation. Only admins can, through `before()`.
+     * Determine whether the user can approve or reject the model. Only admins can, through `before()`.
      */
-    public function validate(User $user, Quote $quote): bool
+    public function moderate(User $user, Quote $quote): bool
     {
         return false;
     }

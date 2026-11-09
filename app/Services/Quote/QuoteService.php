@@ -2,8 +2,10 @@
 
 namespace App\Services\Quote;
 
+use App\Dtos\Moderation\UpdateModerationDto;
 use App\Dtos\Quote\StoreQuoteDto;
 use App\Dtos\Quote\UpdateQuoteDto;
+use App\Enums\ModerationStatus;
 use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,7 +22,7 @@ final class QuoteService
      * Paginate quotes using the request's `filter`, `sort` and `include` query parameters.
      *
      * - Scope: quotes are public, so everyone lists every quote, and `filter[mine]` narrows to the user's own.
-     * - Filters: `author` and `category` (ids), `mine` (0/1, the user's quotes), `validated` (0/1), and `search` (partial match on the content, commas included).
+     * - Filters: `author` and `category` (ids), `mine` (0/1, the user's quotes), `status` (moderation status), and `search` (partial match on the content, commas included).
      * - Sorts: `created_at` and `content`. Newest first by default.
      * - Includes: `author`, `categories` and `creator`. They are eager loaded, so the resource never loads them one quote at a time.
      *
@@ -39,12 +41,7 @@ final class QuoteService
                         fn (Builder $query): Builder => $query->ownedBy($user),
                     );
                 }),
-                AllowedFilter::callback('validated', function (Builder $query, mixed $value): Builder {
-                    /** @var Builder<Quote> $query */
-                    return filter_var($value, FILTER_VALIDATE_BOOLEAN)
-                        ? $query->validated()
-                        : $query->notValidated();
-                }),
+                AllowedFilter::exact('status'),
                 AllowedFilter::partial('search', 'content')->delimiter(''),
             )
             ->allowedSorts('created_at', 'content')
@@ -110,21 +107,18 @@ final class QuoteService
     }
 
     /**
-     * A quote that is already validated keeps its first validator and date.
+     * Approve or reject the quote as the given admin.
      */
-    public function validate(Quote $quote, User $validator): Quote
+    public function moderate(Quote $quote, User $moderator, UpdateModerationDto $payload): Quote
     {
-        if (! $quote->isValidated()) {
-            $quote->markAsValidatedBy($validator);
-            $quote->save();
+        if ($payload->status === ModerationStatus::Approved) {
+            $quote->markAsApprovedBy($moderator);
+        } else {
+            $quote->markAsRejectedBy($moderator, $payload->rejectionReason);
         }
 
-        return $quote;
-    }
-
-    public function unvalidate(Quote $quote): void
-    {
-        $quote->markAsNotValidated();
         $quote->save();
+
+        return $quote;
     }
 }

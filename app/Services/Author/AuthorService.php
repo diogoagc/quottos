@@ -4,6 +4,8 @@ namespace App\Services\Author;
 
 use App\Dtos\Author\StoreAuthorDto;
 use App\Dtos\Author\UpdateAuthorDto;
+use App\Dtos\Moderation\UpdateModerationDto;
+use App\Enums\ModerationStatus;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Author;
 use App\Models\User;
@@ -22,7 +24,7 @@ final class AuthorService
      * Paginate authors using the request's `filter`, `sort` and `include` query parameters.
      *
      * - Scope: authors are private, so users list only their own, while admins list everyone's.
-     * - Filters: `name` (partial match, commas included), `mine` (0/1, the user's authors) and `validated` (0/1).
+     * - Filters: `name` (partial match, commas included), `mine` (0/1, the user's authors) and `status` (moderation status).
      * - Sorts: `created_at` and `name`. Newest first by default.
      * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one author at a time.
      *
@@ -45,12 +47,7 @@ final class AuthorService
                         fn (Builder $query): Builder => $query->ownedBy($user),
                     );
                 }),
-                AllowedFilter::callback('validated', function (Builder $query, mixed $value): Builder {
-                    /** @var Builder<Author> $query */
-                    return filter_var($value, FILTER_VALIDATE_BOOLEAN)
-                        ? $query->validated()
-                        : $query->notValidated();
-                }),
+                AllowedFilter::exact('status'),
             )
             ->allowedSorts('created_at', 'name')
             ->defaultSort('-created_at', '-id')
@@ -107,22 +104,19 @@ final class AuthorService
     }
 
     /**
-     * An author that is already validated keeps its first validator and date.
+     * Approve or reject the author as the given admin.
      */
-    public function validate(Author $author, User $validator): Author
+    public function moderate(Author $author, User $moderator, UpdateModerationDto $payload): Author
     {
-        if (! $author->isValidated()) {
-            $author->markAsValidatedBy($validator);
-            $author->save();
+        if ($payload->status === ModerationStatus::Approved) {
+            $author->markAsApprovedBy($moderator);
+        } else {
+            $author->markAsRejectedBy($moderator, $payload->rejectionReason);
         }
 
-        return $author;
-    }
-
-    public function unvalidate(Author $author): void
-    {
-        $author->markAsNotValidated();
         $author->save();
+
+        return $author;
     }
 
     /**

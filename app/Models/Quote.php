@@ -2,8 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\ModerationStatus;
 use App\Models\Concerns\HasCreator;
-use App\Models\Concerns\HasValidator;
+use App\Models\Concerns\HasModeration;
 use Database\Factories\QuoteFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -17,9 +18,11 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $author_id
  * @property string|null $created_by
- * @property string|null $validated_by
+ * @property string|null $moderated_by
  * @property string $content
- * @property Carbon|null $validated_at
+ * @property ModerationStatus $status
+ * @property string|null $rejection_reason
+ * @property Carbon|null $moderated_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -31,8 +34,8 @@ final class Quote extends Model
     /** @use HasFactory<QuoteFactory> */
     use HasFactory;
 
+    use HasModeration;
     use HasUuids;
-    use HasValidator;
 
     /**
      * @var list<string>

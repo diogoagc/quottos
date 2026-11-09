@@ -8,11 +8,11 @@ use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetTokenController;
 use App\Http\Controllers\Api\V1\Auth\RegisteredUserController;
 use App\Http\Controllers\Api\V1\AuthorController;
-use App\Http\Controllers\Api\V1\AuthorValidationController;
+use App\Http\Controllers\Api\V1\AuthorModerationController;
 use App\Http\Controllers\Api\V1\CategoryController;
-use App\Http\Controllers\Api\V1\CategoryValidationController;
+use App\Http\Controllers\Api\V1\CategoryModerationController;
 use App\Http\Controllers\Api\V1\QuoteController;
-use App\Http\Controllers\Api\V1\QuoteValidationController;
+use App\Http\Controllers\Api\V1\QuoteModerationController;
 use App\Http\Controllers\Api\V1\RandomQuoteController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
@@ -41,9 +41,9 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('categories', CategoryController::class);
         Route::apiResource('quotes', QuoteController::class);
 
-        Route::apiSingleton('authors.validation', AuthorValidationController::class)->creatable()->only(['store', 'destroy']);
-        Route::apiSingleton('categories.validation', CategoryValidationController::class)->creatable()->only(['store', 'destroy']);
-        Route::apiSingleton('quotes.validation', QuoteValidationController::class)->creatable()->only(['store', 'destroy']);
+        Route::apiSingleton('authors.moderation', AuthorModerationController::class)->only('update');
+        Route::apiSingleton('categories.moderation', CategoryModerationController::class)->only('update');
+        Route::apiSingleton('quotes.moderation', QuoteModerationController::class)->only('update');
 
         Route::apiResource('users', UserController::class)->except('store');
     });

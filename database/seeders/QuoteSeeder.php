@@ -14,7 +14,7 @@ class QuoteSeeder extends Seeder
      */
     public function run(): void
     {
-        $validator = User::query()->first() ?? User::factory()->create();
+        $moderator = User::query()->where('is_admin', true)->first() ?? User::factory()->admin()->create();
 
         if (Category::query()->count() < 5) {
             Category::factory()->count(5)->create();
@@ -31,12 +31,12 @@ class QuoteSeeder extends Seeder
 
         Quote::factory()
             ->count(7)
-            ->validated($validator)
+            ->approved($moderator)
             ->create();
 
         Quote::factory()
             ->count(8)
-            ->validated($validator)
+            ->approved($moderator)
             ->withCategories()
             ->create();
     }

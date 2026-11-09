@@ -2,9 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\ModerationStatus;
 use App\Models\Concerns\HasCreator;
+use App\Models\Concerns\HasModeration;
 use App\Models\Concerns\HasUniqueSlug;
-use App\Models\Concerns\HasValidator;
 use Database\Factories\CategoryFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -16,10 +17,12 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $id
  * @property string|null $created_by
- * @property string|null $validated_by
+ * @property string|null $moderated_by
  * @property string $name
  * @property string $slug
- * @property Carbon|null $validated_at
+ * @property ModerationStatus $status
+ * @property string|null $rejection_reason
+ * @property Carbon|null $moderated_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -31,9 +34,9 @@ final class Category extends Model
     /** @use HasFactory<CategoryFactory> */
     use HasFactory;
 
+    use HasModeration;
     use HasUniqueSlug;
     use HasUuids;
-    use HasValidator;
 
     /**
      * @var list<string>

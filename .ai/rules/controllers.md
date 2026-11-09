@@ -9,7 +9,7 @@ paths:
 Controllers are `final`, inject their service as a `private readonly` promoted constructor property, and each action only authorizes, calls one service method and returns a JSON:API resource (or `response()->noContent()` when there's nothing to return, never a `{"message": …}` body). No queries or business rules in controllers.
 
 ## Model non-CRUD actions as their own resource controller
-Controllers only use resource method names (`index`, `show`, `store`, `update`, `destroy`). Give a non-CRUD action its own noun-named controller instead of a custom method, e.g. validating an author is `AuthorValidationController@store`/`destroy` on `Route::apiSingleton('authors.validation', …)`, and login/logout is `AccessTokenController@store`/`destroy`.
+Controllers only use resource method names (`index`, `show`, `store`, `update`, `destroy`). Give a non-CRUD action its own noun-named controller instead of a custom method, e.g. moderating an author is `AuthorModerationController@update` on `Route::apiSingleton('authors.moderation', …)`, and login/logout is `AccessTokenController@store`/`destroy`.
 
 ## Controller PHPDoc is the API documentation
 Give every controller action a PHPDoc whose first line is a few-word summary (`Create an author.`) and whose next paragraph states what the client must know (who may call it, what is refused). Scramble publishes them at `/docs/api`, so write them for API consumers. A `store` action that creates a resource puts `/** @status 201 */` on its `return`, because Scramble can't tell that the resource answers `201 Created`. Responses Scramble can't infer (JSON:API errors, `429`, `400` from Query Builder) are added by the transformers in `AppServiceProvider::configureApiDocs()`.

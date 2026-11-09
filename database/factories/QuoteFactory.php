@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\ModerationStatus;
 use App\Models\Author;
 use App\Models\Category;
 use App\Models\Quote;
@@ -30,14 +31,29 @@ class QuoteFactory extends Factory
         ];
     }
 
-    public function validated(?User $user = null): static
+    /**
+     * Indicate that an admin approved the quote.
+     */
+    public function approved(?User $moderator = null): static
     {
-        return $this->state(function () use ($user) {
-            return [
-                'validated_by' => $user?->id ?? User::factory(),
-                'validated_at' => now(),
-            ];
-        });
+        return $this->state(fn (): array => [
+            'status' => ModerationStatus::Approved,
+            'moderated_by' => $moderator?->id ?? User::factory()->admin(),
+            'moderated_at' => now(),
+        ]);
+    }
+
+    /**
+     * Indicate that an admin rejected the quote, with an optional reason.
+     */
+    public function rejected(?User $moderator = null, ?string $reason = null): static
+    {
+        return $this->state(fn (): array => [
+            'status' => ModerationStatus::Rejected,
+            'moderated_by' => $moderator?->id ?? User::factory()->admin(),
+            'moderated_at' => now(),
+            'rejection_reason' => $reason,
+        ]);
     }
 
     /**

@@ -57,11 +57,11 @@ final class CategoryPolicy
     }
 
     /**
-     * Determine whether the user can validate the model or remove its validation.
+     * Determine whether the user can approve or reject the model.
      *
      * Only admins can, through `before()`. The owner gets a 403, and anyone else a 404, so they can't learn the category exists.
      */
-    public function validate(User $user, Category $category): Response
+    public function moderate(User $user, Category $category): Response
     {
         return $category->isOwnedBy($user) ? Response::deny() : Response::denyAsNotFound();
     }

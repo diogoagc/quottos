@@ -74,7 +74,7 @@ return [
 
             - Any user can read any quote, and a guest can get a random one.
             - Authors and categories are private to the user who created them.
-            - Only the owner can change their content. Admins can change everything, validate content and manage users.
+            - Only the owner can change their content. Admins can change everything, approve or reject content and manage users.
 
             ## Requests and responses
 
