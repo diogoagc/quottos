@@ -401,6 +401,10 @@ Every request to `/api/v1`, unknown routes, `401`s and `429`s included, adds a r
 
 Nothing else is kept: no body, header, query string, token or IP. The `LogApiRequests` middleware writes the row after the response has been sent, so it doesn't slow the response down, and a row that can't be written is reported without failing the request. There are no statistics endpoints yet.
 
+### Quote serves
+
+Each time `GET /quotes/random` serves a quote, a row is added to `quote_serves` with the quote, the user of the token sent (or `null` for a guest) and the time, so how often each quote is served stays queryable over time. A request that serves nothing (`400`, `404`) adds nothing. Deleting a quote permanently keeps its serves with a `null` quote, so totals don't change, and a deleted account keeps its ids, since it is only soft deleted. There are no statistics endpoints yet.
+
 ### Security headers
 
 Every response, errors included, has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. Every response but the HTML docs page also has `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, so JSON opened in a browser can't load or run anything. Over HTTPS, `Strict-Transport-Security: max-age=31536000` keeps browsers on HTTPS. There is no `Permissions-Policy`: the CSP already stops the scripts that would use those browser features.
