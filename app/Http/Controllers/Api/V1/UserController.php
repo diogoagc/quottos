@@ -57,8 +57,8 @@ final class UserController extends Controller
     /**
      * Delete a user.
      *
-     * Admins only, and the last admin can't be deleted. The user's access tokens are revoked, while their authors,
-     * categories and quotes stay without a creator.
+     * Admins only, and the last admin can't be deleted. The user's access tokens are revoked, and the account is
+     * deleted with its authors, categories and quotes, as when users delete their own account.
      */
     public function destroy(User $user): Response
     {

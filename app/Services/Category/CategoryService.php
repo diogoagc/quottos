@@ -96,7 +96,10 @@ final class CategoryService
     }
 
     /**
+     * Delete the category permanently. Only deleting an account soft deletes categories.
+     *
      * The row is locked before the check, so a quote tagged in between gets a 409 instead of a foreign key error.
+     * Soft deleted quotes count too, since their category links still point to the category.
      *
      * @throws ResourceInUseException
      */
@@ -105,11 +108,11 @@ final class CategoryService
         DB::transaction(function () use ($category): void {
             Category::query()->whereKey($category->getKey())->lockForUpdate()->first();
 
-            if ($category->quotes()->exists()) {
+            if ($category->quotes()->withTrashed()->exists()) {
                 throw ResourceInUseException::stillHas($category, 'quotes');
             }
 
-            $category->delete();
+            $category->forceDelete();
         });
     }
 

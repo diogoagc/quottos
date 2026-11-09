@@ -10,3 +10,6 @@ Models use `HasUuids` and declare `protected $fillable` / `$hidden` as arrays, n
 
 ## Ownership and moderation come from model concerns
 Records a user owns use the `HasCreator` concern (`created_by` filled from the logged-in user, `creator()`, `isOwnedBy()`, `ownedBy` scope); records admins moderate use `HasModeration` (`status` cast to the `ModerationStatus` enum, new records `pending`, `isPending()`/`isApproved()`/`isRejected()`, `markAsApprovedBy()`/`markAsRejectedBy()`, a `revision` that `markAsEdited()` bumps and a save of any fillable attribute calls, sending the record back to pending, `pending`/`approved`/`rejected` scopes, and an append-only `moderationTransitions()` history written by `ModerationObserver`). Write new scopes as protected `#[Scope]` methods.
+
+## Soft deletes only for deleted accounts
+`User`, `Quote`, `Author` and `Category` use `SoftDeletes`, but only `UserService::delete()` soft deletes: it stamps the account's content with the user's own `deleted_at` so `restore()` brings back exactly that content. Deleting a single quote, author or category is permanent (`forceDelete()`).

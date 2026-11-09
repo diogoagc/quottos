@@ -120,9 +120,12 @@ final class QuoteService
         return $quote->load(['author', 'categories']);
     }
 
+    /**
+     * Delete the quote permanently, with its category links. Only deleting an account soft deletes quotes.
+     */
     public function delete(Quote $quote): void
     {
-        $quote->delete();
+        $quote->forceDelete();
     }
 
     /**

@@ -35,6 +35,15 @@ describe('store', function () {
         'unknown email' => ['john@example.com', 'secret'],
     ]);
 
+    it('returns 422 when the account was deleted', function () {
+        User::factory()->create(['email' => 'jane@example.com', 'password' => 'secret'])->delete();
+
+        $response = $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'secret']);
+
+        $response->assertUnprocessable()
+            ->assertJsonApiValidationErrors(['email' => 'The provided credentials are incorrect.']);
+    });
+
     it('returns 422 when the email and password are missing', function () {
         $response = $this->postJson(route('auth.login'), []);
 

@@ -39,8 +39,9 @@ final class CurrentUserController extends Controller
     /**
      * Delete the current user's account.
      *
-     * All of the account's access tokens are revoked. The last admin can't delete their account, so the application
-     * always keeps an admin.
+     * All of the account's access tokens are revoked, and the account is deleted with its authors, categories and
+     * quotes, which disappear from the API. The email stays taken. The last admin can't delete their account, so the
+     * application always keeps an admin.
      */
     public function destroy(DeleteAccountRequest $request): Response
     {

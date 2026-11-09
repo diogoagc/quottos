@@ -192,26 +192,32 @@ Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any
 | `POST` | `/auth/logout-all` | Token | Revoke all of your tokens |
 | `GET` | `/auth/user` | Token | Show your account |
 | `PATCH` | `/auth/user` | Token | Change your name or email |
-| `DELETE` | `/auth/user` | Token | Delete your account (needs your password) |
+| `DELETE` | `/auth/user` | Token | Delete your account and its content (needs your password) |
 | `PUT` | `/auth/password` | Token | Change your password (needs the current one) |
 | `GET` | `/quotes/random` | Public | Get a random published quote, with its author and categories |
 | `GET` | `/quotes` | Token | List your quotes and the published ones |
 | `POST` | `/quotes` | Token | Create a quote (at most 1000 characters) with one of your authors and categories |
 | `GET` | `/quotes/{id}` | Token | Show your quote or a published one |
 | `PATCH` | `/quotes/{id}` | Owner | Update your quote |
-| `DELETE` | `/quotes/{id}` | Owner | Delete your quote |
+| `DELETE` | `/quotes/{id}` | Owner | Delete your quote permanently |
 | `GET` | `/authors`<br>`/categories` | Token | List your authors or categories |
 | `POST` | `/authors`<br>`/categories` | Token | Create one |
 | `GET` | `/authors/{id}`<br>`/categories/{id}` | Owner | Show yours |
 | `PATCH` | `/authors/{id}`<br>`/categories/{id}` | Owner | Update yours |
-| `DELETE` | `/authors/{id}`<br>`/categories/{id}` | Owner | Delete yours, once no quote uses it |
+| `DELETE` | `/authors/{id}`<br>`/categories/{id}` | Owner | Delete yours permanently, once no quote uses it |
 | `PUT` | `/quotes/{id}/moderation`<br>`/authors/{id}/moderation`<br>`/categories/{id}/moderation` | Admin | Approve or reject it |
 | `GET` | `/users` | Admin | List users |
 | `GET` | `/users/{id}` | Token | Show your own account |
 | `PATCH` | `/users/{id}` | Admin | Update a user, including the admin flag |
-| `DELETE` | `/users/{id}` | Admin | Delete a user |
+| `DELETE` | `/users/{id}` | Admin | Delete a user's account and its content |
 
 On quotes, authors, categories and users, `PUT` works wherever `PATCH` does. Only their owner can change their quotes, authors and categories. Admins can see and change everything.
+
+### Deleting
+
+- Deleting a quote, author or category is **permanent**. An author or category that a quote still uses can't be deleted (`409`).
+- Deleting an account, yourself with `DELETE /auth/user` or by an admin with `DELETE /users/{id}`, revokes its tokens and **soft deletes** the user with all of their quotes, authors and categories, in one transaction. They disappear from the API at once, and the email stays taken: it can't log in or register again.
+- The content is soft deleted with the account's own deletion date, so restoring the account (there is no endpoint for it: `UserService::restore()`) brings back exactly what was deleted with it. What the user had deleted themselves was deleted permanently, and doesn't come back.
 
 ### Who sees what
 

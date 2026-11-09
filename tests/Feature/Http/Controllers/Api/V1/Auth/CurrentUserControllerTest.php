@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Author;
+use App\Models\Category;
+use App\Models\Quote;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 
@@ -108,7 +110,7 @@ describe('destroy', function () {
         $response->assertUnauthorized();
     });
 
-    it('deletes the account and all of its tokens when the password is correct', function () {
+    it('soft deletes the account and deletes all of its tokens when the password is correct', function () {
         $user = User::factory()->create(['password' => 'secret']);
         $token = $user->createToken('auth_token')->plainTextToken;
         $user->createToken('other_device');
@@ -116,18 +118,55 @@ describe('destroy', function () {
         $response = $this->withToken($token)->deleteJson(route('auth.me.destroy'), ['password' => 'secret']);
 
         $response->assertNoContent();
-        $this->assertModelMissing($user);
+        $this->assertSoftDeleted($user);
         $this->assertDatabaseEmpty('personal_access_tokens');
     });
 
-    it('keeps the authors of a deleted account without a creator', function () {
+    it('soft deletes the account\'s quotes, authors and categories with the account\'s deletion date', function () {
+        $this->freezeSecond();
         $user = Sanctum::actingAs(User::factory()->create(['password' => 'secret']));
         $author = Author::factory()->for($user, 'creator')->create();
+        $category = Category::factory()->for($user, 'creator')->create();
+        $quote = Quote::factory()->for($user, 'creator')->for($author)->hasAttached($category)->create();
+        $othersQuote = Quote::factory()->published()->create();
 
         $response = $this->deleteJson(route('auth.me.destroy'), ['password' => 'secret']);
 
         $response->assertNoContent();
-        expect($author->fresh()->created_by)->toBeNull();
+        foreach ([$user, $author, $category, $quote] as $model) {
+            expect($model::withTrashed()->find($model->getKey())->deleted_at)->toEqual(now());
+        }
+        $this->assertNotSoftDeleted($othersQuote);
+        $this->assertDatabaseCount('category_quote', 1);
+    });
+
+    it('hides the deleted account\'s content from the API', function () {
+        $user = User::factory()->create(['password' => 'secret']);
+        $quote = Quote::factory()->for($user, 'creator')->published()->create();
+        $this->actingAs($user, 'sanctum')->deleteJson(route('auth.me.destroy'), ['password' => 'secret'])->assertNoContent();
+        $this->app['auth']->forgetGuards();
+        actingAsAdmin();
+
+        $this->getJson(route('quotes.random'))->assertNotFound();
+        $this->getJson(route('quotes.index'))->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson(route('quotes.show', $quote))->assertNotFound();
+        $this->getJson(route('authors.show', $quote->author_id))->assertNotFound();
+    });
+
+    it('keeps the deleted account\'s email taken', function () {
+        $user = User::factory()->create(['email' => 'jane@example.com', 'password' => 'secret']);
+        $this->actingAs($user, 'sanctum')->deleteJson(route('auth.me.destroy'), ['password' => 'secret'])->assertNoContent();
+        $this->app['auth']->forgetGuards();
+
+        $response = $this->postJson(route('auth.register'), [
+            'name' => 'Jane Doe',
+            'email' => 'jane@example.com',
+            'password' => 'secret',
+            'password_confirmation' => 'secret',
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonApiValidationErrors(['email' => 'The email has already been taken.']);
     });
 
     it('lets an admin delete their account while another admin remains', function () {
@@ -137,7 +176,7 @@ describe('destroy', function () {
         $response = $this->deleteJson(route('auth.me.destroy'), ['password' => 'secret']);
 
         $response->assertNoContent();
-        $this->assertModelMissing($admin);
+        $this->assertSoftDeleted($admin);
     });
 
     it('returns 409 when the last admin deletes their account', function () {

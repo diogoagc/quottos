@@ -96,7 +96,10 @@ final class AuthorService
     }
 
     /**
+     * Delete the author permanently. Only deleting an account soft deletes authors.
+     *
      * The row is locked before the check, so a quote created in between gets a 409 instead of a foreign key error.
+     * Soft deleted quotes count too, since their rows still point to the author.
      *
      * @throws ResourceInUseException
      */
@@ -105,11 +108,11 @@ final class AuthorService
         DB::transaction(function () use ($author): void {
             Author::query()->whereKey($author->getKey())->lockForUpdate()->first();
 
-            if ($author->quotes()->exists()) {
+            if ($author->quotes()->withTrashed()->exists()) {
                 throw ResourceInUseException::stillHas($author, 'quotes');
             }
 
-            $author->delete();
+            $author->forceDelete();
         });
     }
 

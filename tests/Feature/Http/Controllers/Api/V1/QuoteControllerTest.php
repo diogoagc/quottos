@@ -685,7 +685,7 @@ describe('destroy', function () {
         $this->assertModelExists($quote);
     });
 
-    it('deletes a quote the user owns', function () {
+    it('deletes a quote the user owns permanently', function () {
         $user = actingAsUser();
         $quote = Quote::factory()->for($user, 'creator')->create();
 

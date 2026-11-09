@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -26,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $moderated_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
  */
 #[UseFactory(AuthorFactory::class)]
 final class Author extends Model
@@ -38,6 +40,7 @@ final class Author extends Model
     use HasModeration;
     use HasUniqueSlug;
     use HasUuids;
+    use SoftDeletes;
 
     /**
      * @var list<string>

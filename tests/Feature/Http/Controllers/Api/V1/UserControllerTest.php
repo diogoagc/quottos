@@ -362,11 +362,11 @@ describe('destroy', function () {
         $response = $this->deleteJson(route('users.destroy', $user));
 
         $response->assertNoContent();
-        $this->assertModelMissing($user);
+        $this->assertSoftDeleted($user);
         $this->assertDatabaseEmpty('personal_access_tokens');
     });
 
-    it('keeps the authors and quotes of a deleted user without a creator', function () {
+    it('soft deletes the authors and quotes of a deleted user with the account', function () {
         actingAsAdmin();
         $user = User::factory()->create();
         $author = Author::factory()->for($user, 'creator')->create();
@@ -375,8 +375,8 @@ describe('destroy', function () {
         $response = $this->deleteJson(route('users.destroy', $user));
 
         $response->assertNoContent();
-        expect($author->fresh()->created_by)->toBeNull();
-        expect($quote->fresh()->created_by)->toBeNull();
+        $this->assertSoftDeleted($author);
+        $this->assertSoftDeleted($quote);
     });
 
     it('lets an admin delete another admin', function () {
@@ -386,7 +386,7 @@ describe('destroy', function () {
         $response = $this->deleteJson(route('users.destroy', $otherAdmin));
 
         $response->assertNoContent();
-        $this->assertModelMissing($otherAdmin);
+        $this->assertSoftDeleted($otherAdmin);
     });
 
     it('returns 409 when the last admin deletes themselves', function () {

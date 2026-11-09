@@ -410,7 +410,7 @@ describe('destroy', function () {
         $this->assertModelExists($author);
     });
 
-    it('deletes an author the user owns', function () {
+    it('deletes an author the user owns permanently', function () {
         $user = actingAsUser();
         $author = Author::factory()->for($user, 'creator')->create();
 

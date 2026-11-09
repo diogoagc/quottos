@@ -410,7 +410,7 @@ describe('destroy', function () {
         $this->assertModelExists($category);
     });
 
-    it('deletes a category the user owns', function () {
+    it('deletes a category the user owns permanently', function () {
         $user = actingAsUser();
         $category = Category::factory()->for($user, 'creator')->create();
 
