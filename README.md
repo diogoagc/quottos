@@ -39,20 +39,18 @@ It focuses on simplicity, readability, and a pleasant developer experience inste
 - [Spatie Laravel Query Builder](https://spatie.be/docs/laravel-query-builder) for filtering, sorting and includes
 - [Scramble](https://scramble.dedoc.co/) for the API reference
 - [Pest 5](https://pestphp.com/), [Larastan](https://github.com/larastan/larastan) and [Pint](https://laravel.com/docs/pint) for tests, static analysis and code style
-- [Tailwind CSS 4](https://tailwindcss.com/) and [Vite](https://vite.dev/) for the home page
+
+There is no frontend build: the API needs neither Node.js nor npm.
 
 ## Local Installation
 
-> **Requires [PHP 8.5+](https://www.php.net/releases/)**.\
-> **Requires [Node.js 22+](https://nodejs.org/en/download)**.
+> **Requires [PHP 8.5+](https://www.php.net/releases/)**.
 
 ```bash
 composer install
 cp .env.example .env
 php artisan key:generate
 php artisan migrate --seed
-npm install
-npm run build
 
 composer dev
 ```
@@ -97,11 +95,10 @@ touch database/testing.sqlite
 
 ### Command Line Goodies
 
-Update every dependency to its latest version, raise the constraints in `composer.json` and `package.json` to match, then install the new npm packages
+Update every dependency to its latest version, then raise the constraints in `composer.json` to match
 ```bash
 composer update -W
 composer update:requirements
-npm install
 ```
 
 Run the code formatter
