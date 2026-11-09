@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\JsonApi\JsonApiResource;
+use Illuminate\Support\Carbon;
 
 /**
  * @property User $resource
@@ -23,8 +24,9 @@ class UserResource extends JsonApiResource
     /**
      * The resource's attributes.
      *
-     * Every user can see who created a quote, so the email and the admin flag are only shown
-     * when UserPolicy lets the request's user view this account.
+     * Every user can see who created a quote, so the email, its verification date and the admin flag are only shown
+     * when UserPolicy lets the request's user view this account. `email_verified_at` is null until the user verifies
+     * their email address.
      *
      * @return array<int|string, mixed>
      */
@@ -35,6 +37,7 @@ class UserResource extends JsonApiResource
         return [
             'name',
             'email' => $this->when($canViewAccount, fn (): string => $this->resource->email),
+            'email_verified_at' => $this->when($canViewAccount, fn (): ?Carbon => $this->resource->email_verified_at),
             'is_admin' => $this->when($canViewAccount, fn (): bool => $this->resource->isAdmin()),
             'created_at',
             'updated_at',

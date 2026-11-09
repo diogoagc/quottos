@@ -10,3 +10,6 @@ Controllers only use resource method names (`index`, `show`, `store`, `update`, 
 
 ## Named rate limiters only
 Define rate limits as named `RateLimiter::for()` limiters in `AppServiceProvider::configureRateLimiting()` and apply them with `throttle:<name>`; never inline `throttle:5,1`.
+
+## Verified email by default
+Every route behind `auth:sanctum` also needs `verified` (the app's `EnsureEmailIsVerified`, which always answers a JSON:API 403), except what an unverified account needs to verify its address: `auth.me`, `auth.me.update`, the two `auth.verification.*` routes and the logouts. `tests/Feature/Http/Middleware/EnsureEmailIsVerifiedTest.php` fails on a new route that forgets it.

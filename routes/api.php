@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\V1\Auth\AccessTokenController;
 use App\Http\Controllers\Api\V1\Auth\AllAccessTokensController;
 use App\Http\Controllers\Api\V1\Auth\CurrentUserController;
+use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
+use App\Http\Controllers\Api\V1\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Api\V1\Auth\PasswordController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetTokenController;
@@ -24,11 +26,20 @@ Route::prefix('v1')->group(function () {
         Route::post('/forgot-password', [PasswordResetTokenController::class, 'store'])->middleware('throttle:password-reset')->name('password.forgot');
         Route::post('/reset-password', [PasswordResetController::class, 'store'])->middleware('throttle:password-reset')->name('password.reset');
 
+        /*
+         * What an account needs to verify its email address works before it is verified: seeing the account and
+         * fixing its email, getting a verification link and using it, and logging out.
+         */
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', [AccessTokenController::class, 'destroy'])->name('logout');
             Route::post('/logout-all', [AllAccessTokensController::class, 'destroy'])->name('logout-all');
             Route::get('/user', [CurrentUserController::class, 'show'])->name('me');
             Route::patch('/user', [CurrentUserController::class, 'update'])->name('me.update');
+            Route::post('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'store'])->middleware(['signed', 'throttle:verification'])->name('verification.verify');
+            Route::post('/email/verification-notification', [EmailVerificationNotificationController::class, 'store'])->middleware('throttle:verification')->name('verification.send');
+        });
+
+        Route::middleware(['auth:sanctum', 'verified'])->group(function () {
             Route::delete('/user', [CurrentUserController::class, 'destroy'])->middleware('throttle:current-password')->name('me.destroy');
             Route::put('/password', [PasswordController::class, 'update'])->middleware('throttle:current-password')->name('password.update');
         });
@@ -36,7 +47,7 @@ Route::prefix('v1')->group(function () {
 
     Route::get('/quotes/random', [RandomQuoteController::class, 'show'])->name('quotes.random');
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'verified'])->group(function () {
         Route::apiResource('authors', AuthorController::class);
         Route::apiResource('categories', CategoryController::class);
         Route::apiResource('quotes', QuoteController::class);

@@ -4,6 +4,7 @@ use App\Models\Author;
 use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Support\Facades\Http;
@@ -69,6 +70,16 @@ describe('api docs', function () {
         expect($response->json('paths./quotes/{quote}.get.responses'))->not->toHaveKey('400');
     });
 
+    it('documents the 403 of an unverified email on the routes that need a verified one, and only there', function () {
+        config(['scramble.cache.store' => 'array']);
+
+        $response = $this->getJson(route('scramble.docs.document'));
+
+        expect($response->json('paths./quotes.post.responses.403.description'))->toBe('You may not do this, or your email address is not verified yet.')
+            ->and($response->json('paths./quotes.post.responses.403.content'))->toHaveKey('application/vnd.api+json')
+            ->and($response->json('paths./auth/user.get.responses'))->not->toHaveKey('403');
+    });
+
     it('documents the password of DELETE /auth/user in the JSON body, not in the query', function () {
         config(['scramble.cache.store' => 'array']);
 
@@ -131,6 +142,19 @@ describe('password reset mail', function () {
         expect($mail->actionUrl)->toBeNull()
             ->and($mail->introLines)->toContain('plain-token')
             ->and((string) $mail->render())->toContain('plain-token', route('auth.password.reset'));
+    });
+});
+
+describe('email verification mail', function () {
+    it('carries a signed link to the verification endpoint and asks for a POST, instead of a button to a page', function () {
+        $user = User::factory()->unverified()->create();
+
+        $mail = (new VerifyEmail)->toMail($user);
+
+        expect($mail->actionUrl)->toBeNull()
+            ->and(collect($mail->introLines)->first(fn (string $line): bool => str_starts_with($line, route('auth.verification.verify', [$user->id, hash('sha256', $user->email)]))))
+            ->toContain('signature=', 'expires=')
+            ->and((string) $mail->render())->toContain('POST', route('auth.verification.send'));
     });
 });
 

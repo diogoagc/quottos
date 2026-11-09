@@ -4,6 +4,8 @@ use App\Models\Author;
 use App\Models\Category;
 use App\Models\Quote;
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 
 describe('show', function () {
@@ -47,6 +49,29 @@ describe('update', function () {
         expect($user->fresh())
             ->name->toBe('Ada Lovelace')
             ->email->toBe('ada@lovelace.test');
+    });
+
+    it('asks the user to verify a new email address before using the API again', function () {
+        Notification::fake();
+        $user = actingAsUser();
+
+        $response = $this->patchJson(route('auth.me.update'), ['email' => 'ada@lovelace.test']);
+
+        $response->assertOk()->assertJsonPath('data.attributes.email_verified_at', null);
+        expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
+        Notification::assertSentTo($user, VerifyEmail::class);
+        $this->getJson(route('quotes.index'))->assertForbidden();
+    });
+
+    it('keeps the email verified when only the name changes', function () {
+        Notification::fake();
+        $user = actingAsUser();
+
+        $response = $this->patchJson(route('auth.me.update'), ['name' => 'Ada Lovelace', 'email' => $user->email]);
+
+        $response->assertOk();
+        expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+        Notification::assertNothingSent();
     });
 
     it('lowercases the email', function () {

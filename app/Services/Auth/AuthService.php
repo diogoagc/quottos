@@ -4,6 +4,8 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -14,6 +16,9 @@ final class AuthService
 {
     /**
      * The password is stored as given; the model's `hashed` cast hashes it on save.
+     *
+     * The new user's email isn't verified yet. The `Registered` event makes Laravel email them a verification link
+     * (`SendEmailVerificationNotification`).
      *
      * Two requests with the same email can both pass the `unique` rule before either one is saved. The second one then
      * hits the unique index, and gets the rule's 422 instead of a 500.
@@ -36,6 +41,8 @@ final class AuthService
                 'email' => __('validation.unique', ['attribute' => 'email']),
             ]);
         }
+
+        event(new Registered($user));
 
         return [
             'user' => $user,
@@ -139,6 +146,26 @@ final class AuthService
             throw ValidationException::withMessages([
                 'token' => [__(Password::INVALID_TOKEN)],
             ]);
+        }
+    }
+
+    /**
+     * Mark the user's email address as verified. An address that is already verified keeps its first date.
+     */
+    public function verifyEmail(User $user): void
+    {
+        if (! $user->hasVerifiedEmail() && $user->markEmailAsVerified()) {
+            event(new Verified($user));
+        }
+    }
+
+    /**
+     * Email the user a new verification link, unless their address is already verified.
+     */
+    public function sendEmailVerificationLink(User $user): void
+    {
+        if (! $user->hasVerifiedEmail()) {
+            $user->sendEmailVerificationNotification();
         }
     }
 

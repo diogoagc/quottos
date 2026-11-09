@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\Assert as PHPUnit;
@@ -78,6 +79,26 @@ function actingAsUser(): User
     Sanctum::actingAs($user);
 
     return $user;
+}
+
+/**
+ * Authenticate the next requests as a new user who hasn't verified their email address yet.
+ */
+function actingAsUnverifiedUser(): User
+{
+    $user = User::factory()->unverified()->create();
+
+    Sanctum::actingAs($user);
+
+    return $user;
+}
+
+/**
+ * The link the verification email gives the user, built the same way as for the real email.
+ */
+function verificationUrl(User $user): string
+{
+    return call_user_func(VerifyEmail::$createUrlCallback, $user);
 }
 
 /**

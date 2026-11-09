@@ -51,7 +51,10 @@ final class UserService
     }
 
     /**
-     * `is_admin` isn't fillable, so it is set with forceFill().
+     * `is_admin` and `email_verified_at` aren't fillable, so they are set with forceFill().
+     *
+     * A new email address isn't verified: the user gets a verification link for it, and must use it before they can
+     * use the API again.
      *
      * Two requests with the same email can both pass the `unique` rule before either one is saved. The second one then
      * hits the unique index, and gets the rule's 422 instead of a 500.
@@ -62,7 +65,7 @@ final class UserService
     public function update(User $user, UpdateUserDto $payload): User
     {
         try {
-            return DB::transaction(function () use ($user, $payload): User {
+            $user = DB::transaction(function () use ($user, $payload): User {
                 if ($payload->isAdmin === false && $this->isLastAdmin($user)) {
                     throw LastAdminException::cannotDemote();
                 }
@@ -71,6 +74,10 @@ final class UserService
 
                 if ($payload->isAdmin !== null) {
                     $user->forceFill(['is_admin' => $payload->isAdmin]);
+                }
+
+                if ($user->isDirty('email')) {
+                    $user->forceFill(['email_verified_at' => null]);
                 }
 
                 $user->save();
@@ -82,6 +89,12 @@ final class UserService
                 'email' => __('validation.unique', ['attribute' => 'email']),
             ]);
         }
+
+        if ($user->wasChanged('email')) {
+            $user->sendEmailVerificationNotification();
+        }
+
+        return $user;
     }
 
     /**

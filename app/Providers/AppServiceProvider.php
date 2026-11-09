@@ -9,6 +9,7 @@ use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Parameter;
 use Dedoc\Scramble\Support\Generator\Path;
+use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Generator\RequestBodyObject;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
@@ -18,6 +19,7 @@ use Dedoc\Scramble\Support\Generator\Types\ObjectType;
 use Dedoc\Scramble\Support\Generator\Types\StringType;
 use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +28,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -51,6 +54,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureModels();
         $this->configurePasswordDefaults();
         $this->configurePasswordResetMail();
+        $this->configureEmailVerificationMail();
         $this->configureRateLimiting();
     }
 
@@ -76,11 +80,29 @@ class AppServiceProvider extends ServiceProvider
      * - Every API route is rate limited, so every operation can answer 429.
      * - A list that takes `filter[…]` or `sort` answers 400 for a name its Query Builder doesn't allow, and so does
      *   the random quote, which allows no filter at all.
+     * - A route behind `verified` answers 403 while the user's email address isn't verified. Scramble only knows the
+     *   403 of a policy, so the two are documented as one response.
      * - Scramble documents the fields of a DELETE as query parameters, but `DELETE /auth/user` reads the password from
      *   the JSON body, which keeps it out of URLs and logs.
      */
     protected function documentOperation(Operation $operation, RouteInfo $routeInfo): void
     {
+        if (in_array('verified', $routeInfo->route->gatherMiddleware(), true)) {
+            $isForbidden = fn (mixed $response): bool => match (true) {
+                $response instanceof Response => (int) $response->code === 403,
+                $response instanceof Reference => rescue(fn (): bool => (int) $response->resolve()->code === 403, false, report: false),
+                default => false,
+            };
+
+            $mayBeUnauthorized = collect($operation->responses)->contains($isForbidden);
+
+            $operation->responses = collect($operation->responses)->reject($isForbidden)->values()->all();
+
+            $operation->addResponse(Response::make(403)->setDescription($mayBeUnauthorized
+                ? 'You may not do this, or your email address is not verified yet.'
+                : 'Your email address is not verified yet.'));
+        }
+
         $queryParameters = collect($operation->parameters)
             ->filter(fn (mixed $parameter): bool => $parameter instanceof Parameter && $parameter->in === 'query');
 
@@ -201,6 +223,13 @@ class AppServiceProvider extends ServiceProvider
          */
         RateLimiter::for('password-reset', fn (Request $request): Limit => Limit::perMinute(5)
             ->by($request->ip()));
+
+        /**
+         * Asking for a verification link sends an email, and using one checks a signature. Both share one bucket per
+         * user, as Laravel's own verification routes do.
+         */
+        RateLimiter::for('verification', fn (Request $request): Limit => Limit::perMinute(6)
+            ->by($request->user()?->id ?: $request->ip()));
     }
 
     /**
@@ -217,6 +246,28 @@ class AppServiceProvider extends ServiceProvider
             ->line('Send it with your email, a new password and its confirmation to POST '.route('auth.password.reset').'.')
             ->line('This password reset token will expire in '.config('auth.passwords.'.config('auth.defaults.passwords').'.expire').' minutes.')
             ->line('If you did not request a password reset, no further action is required.'));
+    }
+
+    /**
+     * There is no page to verify the email on either, so the verification link points to the API endpoint, which
+     * takes a POST with the account's access token. The mail gives the link as text and says how to send it, instead
+     * of a button a mail client would open with a GET.
+     */
+    protected function configureEmailVerificationMail(): void
+    {
+        VerifyEmail::createUrlUsing(fn (User $user): string => URL::temporarySignedRoute(
+            'auth.verification.verify',
+            now()->addMinutes((int) config('auth.verification.expire', 60)),
+            ['id' => $user->getKey(), 'hash' => hash('sha256', $user->getEmailForVerification())],
+        ));
+
+        VerifyEmail::toMailUsing(fn (User $user, string $url): MailMessage => (new MailMessage)
+            ->subject('Verify your email address')
+            ->line('Please verify your email address to start using your account.')
+            ->line('Send a POST request to this link, with the access token you got when you registered or logged in:')
+            ->line($url)
+            ->line('This link will expire in '.config('auth.verification.expire', 60).' minutes. POST '.route('auth.verification.send').' sends a new one.')
+            ->line('If you did not create an account, no further action is required.'));
     }
 
     /**

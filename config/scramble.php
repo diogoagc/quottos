@@ -70,6 +70,8 @@ return [
             Authorization: Bearer <token>
             ```
 
+            Registering emails a verification link. Send a `POST` to it, as is, with your token. Until then, the token only works for your account (`/auth/user`), the verification endpoints and logging out: everything else answers 403. `POST /auth/email/verification-notification` sends a new link, and changing your email asks you to verify the new one.
+
             ## Access
 
             - Only published content is public: a quote approved by an admin, with an approved author and approved categories. A guest can get a random published quote.

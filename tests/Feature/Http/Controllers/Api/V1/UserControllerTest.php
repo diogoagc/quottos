@@ -157,6 +157,7 @@ describe('show', function () {
             ->assertJsonPath('data.attributes', [
                 'name' => 'Ada Lovelace',
                 'email' => 'ada@lovelace.test',
+                'email_verified_at' => '2026-01-01T10:00:00.000000Z',
                 'is_admin' => false,
                 'created_at' => '2026-01-01T10:00:00.000000Z',
                 'updated_at' => '2026-01-01T10:00:00.000000Z',

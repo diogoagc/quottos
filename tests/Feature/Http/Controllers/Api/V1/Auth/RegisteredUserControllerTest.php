@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Notification;
 
 it('creates a user and returns it with a bearer token', function () {
     $response = $this->postJson(route('auth.register'), [
@@ -15,6 +17,37 @@ it('creates a user and returns it with a bearer token', function () {
         ->assertJsonPath('meta.token_type', 'Bearer');
     expect($response->json('meta.token'))->toBeString()->not->toBeEmpty();
     $this->assertDatabaseHas('users', ['name' => 'Jane Doe', 'email' => 'jane@example.com']);
+});
+
+it('creates an unverified user and emails them a verification link', function () {
+    Notification::fake();
+
+    $response = $this->postJson(route('auth.register'), [
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+        'password' => 'secret',
+        'password_confirmation' => 'secret',
+    ]);
+
+    $response->assertCreated()->assertJsonPath('data.attributes.email_verified_at', null);
+    $user = User::query()->where('email', 'jane@example.com')->sole();
+    expect($user->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentTo($user, VerifyEmail::class);
+});
+
+it('gives a token that can verify the email but not use the rest of the API yet', function () {
+    Notification::fake();
+    $token = $this->postJson(route('auth.register'), [
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+        'password' => 'secret',
+        'password_confirmation' => 'secret',
+    ])->json('meta.token');
+    $user = User::query()->where('email', 'jane@example.com')->sole();
+
+    $this->withToken($token)->getJson(route('quotes.index'))->assertForbidden();
+    $this->withToken($token)->postJson(verificationUrl($user))->assertNoContent();
+    $this->withToken($token)->getJson(route('quotes.index'))->assertOk();
 });
 
 it('stores the email in lowercase', function () {

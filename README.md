@@ -77,11 +77,15 @@ The seeders create authors, categories and quotes, plus two accounts that both u
 | `admin@example.com` | Admin |
 | `test@example.com` | User |
 
-Registering through the API always creates a regular user. To make an existing user an admin:
+Both have a verified email address. Registering through the API always creates a regular user, who must verify their email before using the API. To make an existing user an admin:
 
 ```bash
 php artisan app:make-admin jane@example.com
 ```
+
+### Mail
+
+Registering, changing your email and resetting your password send emails with a verification link or a reset token. `.env.example` sets `MAIL_MAILER=log`, so locally they are written to `storage/logs/laravel.log` instead of being sent: copy the link or token from there. To receive them in a real inbox, point the `MAIL_*` settings at an SMTP server, such as a local Mailpit (`MAIL_MAILER=smtp`, `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1025`). The links point to `APP_URL`, which must be the URL the API is served at for their signature to match.
 
 ### Tests
 
@@ -130,7 +134,7 @@ Every response under `/api` is JSON, whatever the `Accept` header says, so an er
 
 ### Authentication
 
-Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens.
+Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens, and every account must verify its email address before it can use the API. There is no web page in the flow: every step is an API request.
 
 1. **Register** to get your first token. It's in `meta.token`.
 
@@ -149,6 +153,7 @@ Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens.
            "attributes": {
                "name": "Jane Doe",
                "email": "jane@example.com",
+               "email_verified_at": null,
                "is_admin": false,
                "created_at": "2026-11-08T21:11:31.000000Z",
                "updated_at": "2026-11-08T21:11:31.000000Z"
@@ -163,7 +168,19 @@ Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens.
 
    Later, **log in** with `POST /api/v1/auth/login` (`email` and `password`). The response has the same shape, with a new token.
 
-2. **Send the token** as a Bearer token on every other request.
+2. **Verify your email address.** Registering emails you a verification link, valid for 60 minutes. It isn't a page: send a `POST` to it, exactly as you got it, with your token.
+
+   ```bash
+   curl -X POST "http://localhost:8000/api/v1/auth/email/verify/01a1bd00-…/5e8f…?expires=1794266000&signature=…" \
+     -H "Accept: application/vnd.api+json" \
+     -H "Authorization: Bearer 1|your-access-token"
+   ```
+
+   It answers `204 No Content`, and `GET /auth/user` now shows an `email_verified_at` date. A link that was altered, has expired, or belongs to another account or to a previous email address answers `403`. `POST /auth/email/verification-notification` emails you a new link.
+
+   Until your address is verified, your token only works for what verifying it needs: `GET` and `PATCH /auth/user` (to fix a mistyped email), the two verification endpoints, and logging out. Everything else answers `403` with `Your email address is not verified.` Changing your email address with `PATCH /auth/user` sends a link for the new address, and you must verify it again.
+
+3. **Send the token** as a Bearer token on every other request.
 
    ```bash
    curl http://localhost:8000/api/v1/auth/user \
@@ -171,16 +188,16 @@ Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens.
      -H "Authorization: Bearer 1|your-access-token"
    ```
 
-3. **Revoke tokens** when you're done. Tokens don't expire on their own.
+4. **Revoke tokens** when you're done. Tokens don't expire on their own.
    - `POST /auth/logout` revokes the token you sent, and answers `204 No Content`.
    - `POST /auth/logout-all` revokes all of your tokens, and answers `204 No Content`.
    - Changing your password revokes every token except the one you sent. Resetting it revokes them all.
 
-Login, register, password reset, and the endpoints that check your current password allow 5 requests a minute. Everything else allows 60 a minute.
+Login, register, password reset, and the endpoints that check your current password allow 5 requests a minute. Verifying your email and asking for a new link share 6 a minute. Everything else allows 60 a minute.
 
 ### Endpoints
 
-Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any user's token, and **Admin** needs an admin's token. Admins can call every endpoint and change anything.
+Every path starts with `/api/v1`. **Public** needs no token. **Account** needs any user's token, even before the email is verified. **Token** needs the token of a user whose email is verified, and **Admin** the token of a verified admin. Admins can call every endpoint and change anything.
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
@@ -188,10 +205,12 @@ Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any
 | `POST` | `/auth/login` | Public | Get a new token |
 | `POST` | `/auth/forgot-password` | Public | Email yourself a password reset token |
 | `POST` | `/auth/reset-password` | Public | Set a new password with the reset token |
-| `POST` | `/auth/logout` | Token | Revoke the token you sent |
-| `POST` | `/auth/logout-all` | Token | Revoke all of your tokens |
-| `GET` | `/auth/user` | Token | Show your account |
-| `PATCH` | `/auth/user` | Token | Change your name or email |
+| `POST` | `/auth/email/verify/{id}/{hash}` | Account | Verify your email address with the link from the email |
+| `POST` | `/auth/email/verification-notification` | Account | Email yourself a new verification link |
+| `POST` | `/auth/logout` | Account | Revoke the token you sent |
+| `POST` | `/auth/logout-all` | Account | Revoke all of your tokens |
+| `GET` | `/auth/user` | Account | Show your account |
+| `PATCH` | `/auth/user` | Account | Change your name or email (a new email must be verified again) |
 | `DELETE` | `/auth/user` | Token | Delete your account and its content (needs your password) |
 | `PUT` | `/auth/password` | Token | Change your password (needs the current one) |
 | `GET` | `/quotes/random` | Public | Get a random published quote, with its author and categories |
@@ -326,7 +345,7 @@ Every `404` says `Resource not found.`, whether the resource doesn't exist or it
 | --- | --- |
 | `400` | The query asks for a filter, sort or include that isn't allowed |
 | `401` | The token is missing or invalid |
-| `403` | You can't do this: changing someone else's published quote, or calling an admin-only endpoint |
+| `403` | You can't do this: your email address isn't verified yet, a verification link is invalid, or you're changing someone else's published quote or calling an admin-only endpoint |
 | `404` | It doesn't exist, or you may not see it: another user's author or category, or another user's quote that isn't published |
 | `409` | It conflicts with other data: deleting an author or category a quote still uses, demoting or deleting the last admin, or moderating a resource that was edited since the reviewed revision or isn't pending |
 | `422` | The request body or query didn't pass validation |
