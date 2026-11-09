@@ -8,7 +8,7 @@ describe('update', function () {
     it('returns 401 when no token is provided', function () {
         $author = Author::factory()->create();
 
-        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'approved']);
+        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertUnauthorized();
         expect($author->fresh()->isPending())->toBeTrue();
@@ -19,7 +19,7 @@ describe('update', function () {
         $admin = actingAsAdmin();
         $author = Author::factory()->create();
 
-        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'approved']);
+        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertOk()
             ->assertJsonPath('data.attributes.status', 'approved')
@@ -36,6 +36,7 @@ describe('update', function () {
 
         $response = $this->putJson(route('authors.moderation.update', $author), [
             'status' => 'rejected',
+            'revision' => 1,
             'rejection_reason' => 'This is not a real person.',
         ]);
 
@@ -52,7 +53,7 @@ describe('update', function () {
         $user = actingAsUser();
         $author = Author::factory()->for($user, 'creator')->create();
 
-        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'approved']);
+        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertForbidden();
         expect($author->fresh()->isPending())->toBeTrue();
@@ -62,7 +63,7 @@ describe('update', function () {
         actingAsUser();
         $author = Author::factory()->create();
 
-        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'approved']);
+        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertNotFound();
         expect($author->fresh()->isPending())->toBeTrue();
@@ -71,9 +72,35 @@ describe('update', function () {
     it('returns 404 when the author does not exist', function () {
         actingAsAdmin();
 
-        $response = $this->putJson(route('authors.moderation.update', (string) Str::uuid7()), ['status' => 'approved']);
+        $response = $this->putJson(route('authors.moderation.update', (string) Str::uuid7()), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertNotFound();
+    });
+
+    it('returns 409 when the author was renamed after the reviewed revision', function (array $decision) {
+        actingAsAdmin();
+        $author = Author::factory()->create(['name' => 'Albert Einstien']);
+        $author->update(['name' => 'Albert Einstein']);
+
+        $response = $this->putJson(route('authors.moderation.update', $author), [...$decision, 'revision' => 1]);
+
+        $response->assertConflict()
+            ->assertJsonPath('errors.0.detail', 'This author has changed since revision 1. Review revision 2 before moderating it.');
+        expect($author->fresh()->isPending())->toBeTrue();
+    })->with([
+        'approval' => [['status' => 'approved']],
+        'rejection' => [['status' => 'rejected']],
+    ]);
+
+    it('returns 409 when the author is no longer pending', function () {
+        actingAsAdmin();
+        $author = Author::factory()->approved()->create();
+
+        $response = $this->putJson(route('authors.moderation.update', $author), ['status' => 'rejected', 'revision' => 1]);
+
+        $response->assertConflict()
+            ->assertJsonPath('errors.0.detail', 'Only a pending author can be moderated, and this one is approved.');
+        expect($author->fresh()->isApproved())->toBeTrue();
     });
 
     it('returns 422 when the status is not a decision', function () {

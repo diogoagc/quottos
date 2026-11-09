@@ -6,6 +6,7 @@ use App\Dtos\Author\StoreAuthorDto;
 use App\Dtos\Author\UpdateAuthorDto;
 use App\Dtos\Moderation\UpdateModerationDto;
 use App\Enums\ModerationStatus;
+use App\Exceptions\ModerationConflictException;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Author;
 use App\Models\User;
@@ -72,17 +73,26 @@ final class AuthorService
     }
 
     /**
+     * A new name sends the author back to pending as a new revision (see `HasModeration`).
+     *
+     * The row is read again and locked first, so the edit is compared with the stored status and revision even when
+     * an admin moderated the author after it was loaded.
+     *
      * @throws ValidationException
      */
     public function update(Author $author, UpdateAuthorDto $payload): Author
     {
         try {
-            $author->update($payload->toArray());
+            return DB::transaction(function () use ($author, $payload): Author {
+                $author = Author::query()->whereKey($author->getKey())->lockForUpdate()->firstOrFail();
+
+                $author->update($payload->toArray());
+
+                return $author;
+            });
         } catch (UniqueConstraintViolationException) {
             throw $this->nameTaken();
         }
-
-        return $author;
     }
 
     /**
@@ -105,18 +115,36 @@ final class AuthorService
 
     /**
      * Approve or reject the author as the given admin.
+     *
+     * The decision is about the revision the admin reviewed, and only a pending author can get one. The row is read
+     * again and locked first, so an edit saved in between makes the decision stale instead of approving a name the
+     * admin never saw.
+     *
+     * @throws ModerationConflictException
      */
     public function moderate(Author $author, User $moderator, UpdateModerationDto $payload): Author
     {
-        if ($payload->status === ModerationStatus::Approved) {
-            $author->markAsApprovedBy($moderator);
-        } else {
-            $author->markAsRejectedBy($moderator, $payload->rejectionReason);
-        }
+        return DB::transaction(function () use ($author, $moderator, $payload): Author {
+            $author = Author::query()->whereKey($author->getKey())->lockForUpdate()->firstOrFail();
 
-        $author->save();
+            if ($author->revision !== $payload->revision) {
+                throw ModerationConflictException::staleRevision($author, $payload->revision);
+            }
 
-        return $author;
+            if (! $author->isPending()) {
+                throw ModerationConflictException::notPending($author);
+            }
+
+            if ($payload->status === ModerationStatus::Approved) {
+                $author->markAsApprovedBy($moderator);
+            } else {
+                $author->markAsRejectedBy($moderator, $payload->rejectionReason);
+            }
+
+            $author->save();
+
+            return $author;
+        });
     }
 
     /**

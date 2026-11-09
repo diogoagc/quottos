@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $moderated_by
  * @property string $content
  * @property ModerationStatus $status
+ * @property int $revision
  * @property string|null $rejection_reason
  * @property Carbon|null $moderated_at
  * @property Carbon|null $created_at

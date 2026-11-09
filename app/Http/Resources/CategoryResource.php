@@ -32,6 +32,7 @@ class CategoryResource extends JsonApiResource
             'name',
             'slug',
             'status',
+            'revision',
             'rejection_reason',
             'moderated_at',
             'created_at',

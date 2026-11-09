@@ -215,13 +215,27 @@ On quotes, authors, categories and users, `PUT` works wherever `PATCH` does. Quo
 
 ### Moderation
 
-Every quote, author and category has a moderation `status`: `pending`, `approved` or `rejected`. New ones start as `pending`. An admin decides with `PUT /{quotes|authors|categories}/{id}/moderation`:
+Every quote, author and category has a moderation `status`: `pending`, `approved` or `rejected`, and a `revision` that counts the edits of its content.
 
-```json
-{ "status": "rejected", "rejection_reason": "This quote is misattributed." }
+```
+new ──▶ pending ──▶ approved ──(edited)──▶ pending
+           │
+           └──────▶ rejected ──(edited)──▶ pending
 ```
 
-`status` is `approved` or `rejected`. `rejection_reason` is optional, and only allowed with `rejected`. The response is the moderated resource, whose attributes show the `status`, the `rejection_reason` and the `moderated_at` date.
+- New ones start as `pending`, at revision 1.
+- An admin approves or rejects a `pending` one. Only a pending resource can be moderated.
+- Editing the content makes a new revision and sends it back to `pending`, whatever its status was: an approved quote stops being public until it is approved again, and a rejected one is resubmitted without its old rejection reason. The content is the name of an author or category, and the text, author or categories of a quote. An update that changes nothing keeps the status.
+
+An admin decides with `PUT /{quotes|authors|categories}/{id}/moderation`, sending the `revision` they reviewed:
+
+```json
+{ "status": "rejected", "revision": 3, "rejection_reason": "This quote is misattributed." }
+```
+
+`status` is `approved` or `rejected`. `rejection_reason` is optional, and only allowed with `rejected`. The response is the moderated resource, whose attributes show the `status`, the `revision`, the `rejection_reason` and the `moderated_at` date.
+
+The decision is refused with a `409` when the resource was edited after the reviewed revision (the admin would be judging content they haven't seen), or when it isn't pending anymore. Load the resource again, review its current `revision`, and decide again.
 
 Every status a resource takes, from its creation on, is appended to a moderation history (`moderation_transitions`) with the previous and new status, the user who changed it, the rejection reason and the time. The history can't be changed or deleted through the application, and it outlives the resource. The API doesn't expose it.
 
@@ -300,7 +314,7 @@ Every `404` says `Resource not found.`, whether the resource doesn't exist or it
 | `401` | The token is missing or invalid |
 | `403` | You can't do this: changing someone else's quote, or calling an admin-only endpoint |
 | `404` | It doesn't exist, or it's another user's author or category |
-| `409` | It conflicts with other data: deleting an author or category a quote still uses, or demoting or deleting the last admin |
+| `409` | It conflicts with other data: deleting an author or category a quote still uses, demoting or deleting the last admin, or moderating a resource that was edited since the reviewed revision or isn't pending |
 | `422` | The request body or query didn't pass validation |
 | `429` | Too many requests. The `Retry-After` header says how many seconds to wait. |
 

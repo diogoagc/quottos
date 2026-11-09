@@ -36,6 +36,8 @@ final class UpdateModerationRequest extends FormRequest
         return [
             /** The decision: `approved` or `rejected`. */
             'status' => ['required', Rule::in([ModerationStatus::Approved->value, ModerationStatus::Rejected->value])],
+            /** The `revision` attribute of the version you reviewed. If the content was edited since, the decision is refused with a 409. */
+            'revision' => ['required', 'integer', 'min:1'],
             /** Why it was rejected, for its owner. Optional, and only sent with `rejected`. */
             'rejection_reason' => ['nullable', 'string', 'max:1000', 'prohibited_unless:status,rejected'],
         ];

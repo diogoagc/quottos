@@ -198,6 +198,7 @@ describe('show', function () {
             ->assertJsonPath('data.attributes', [
                 'content' => 'To be, or not to be.',
                 'status' => 'pending',
+                'revision' => 1,
                 'rejection_reason' => null,
                 'moderated_at' => null,
                 'created_at' => '2026-01-01T10:00:00.000000Z',
@@ -375,6 +376,52 @@ describe('update', function () {
 
         $response->assertOk()->assertJsonPath('data.attributes.content', 'To be, or not to be.');
         expect($quote->fresh()->content)->toBe('To be, or not to be.');
+    });
+
+    it('sends an edited quote back to pending as a new revision, without its previous decision', function (string $state, array $stateArguments) {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->{$state}(...$stateArguments)->create(['content' => 'To be, or not to bee.']);
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['content' => 'To be, or not to be.']);
+
+        $response->assertOk()
+            ->assertJsonPath('data.attributes.status', 'pending')
+            ->assertJsonPath('data.attributes.revision', 2)
+            ->assertJsonPath('data.attributes.rejection_reason', null)
+            ->assertJsonPath('data.attributes.moderated_at', null);
+        expect($quote->fresh())
+            ->isPending()->toBeTrue()
+            ->moderated_by->toBeNull();
+    })->with([
+        'approved' => ['approved', []],
+        'rejected' => ['rejected', ['reason' => 'Misattributed.']],
+    ]);
+
+    it('sends an approved quote back to pending when its categories change', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->approved()->create();
+        $category = Category::factory()->for($user, 'creator')->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['categories' => [$category->id]]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.attributes.status', 'pending')
+            ->assertJsonPath('data.attributes.revision', 2);
+    });
+
+    it('keeps an approved quote approved when the update changes nothing', function () {
+        $user = actingAsUser();
+        $category = Category::factory()->for($user, 'creator')->create();
+        $quote = Quote::factory()->for($user, 'creator')->approved()->hasAttached($category)->create(['content' => 'To be.']);
+
+        $response = $this->patchJson(route('quotes.update', $quote), [
+            'content' => 'To be.',
+            'categories' => [$category->id],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.attributes.status', 'approved')
+            ->assertJsonPath('data.attributes.revision', 1);
     });
 
     it('keeps the categories when they are not sent', function () {

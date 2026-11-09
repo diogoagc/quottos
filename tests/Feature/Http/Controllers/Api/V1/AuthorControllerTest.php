@@ -171,6 +171,7 @@ describe('show', function () {
                 'name' => 'Albert Einstein',
                 'slug' => 'albert-einstein',
                 'status' => 'pending',
+                'revision' => 1,
                 'rejection_reason' => null,
                 'moderated_at' => null,
                 'created_at' => '2026-01-01T10:00:00.000000Z',
@@ -307,6 +308,25 @@ describe('update', function () {
         $response->assertOk()->assertJsonPath('data.attributes.name', 'Albert Einstein');
         expect($author->fresh()->name)->toBe('Albert Einstein');
     });
+
+    it('sends a renamed author back to pending as a new revision, without its previous decision', function (string $state, array $stateArguments) {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->{$state}(...$stateArguments)->create(['name' => 'Albert Einstien']);
+
+        $response = $this->patchJson(route('authors.update', $author), ['name' => 'Albert Einstein']);
+
+        $response->assertOk()
+            ->assertJsonPath('data.attributes.status', 'pending')
+            ->assertJsonPath('data.attributes.revision', 2)
+            ->assertJsonPath('data.attributes.rejection_reason', null)
+            ->assertJsonPath('data.attributes.moderated_at', null);
+        expect($author->fresh())
+            ->isPending()->toBeTrue()
+            ->moderated_by->toBeNull();
+    })->with([
+        'approved' => ['approved', []],
+        'rejected' => ['rejected', ['reason' => 'Misspelled.']],
+    ]);
 
     it('lets the owner change only the case of the name', function () {
         $user = actingAsUser();

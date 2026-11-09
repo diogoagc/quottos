@@ -41,7 +41,12 @@ return [
             'busy_timeout' => null,
             'journal_mode' => null,
             'synchronous' => null,
-            'transaction_mode' => 'DEFERRED',
+            /*
+             * SQLite ignores `lockForUpdate()`. IMMEDIATE takes the write lock when a transaction begins, so
+             * transactions that read, check and then write (moderation, edits, deletes, the content quota) run one
+             * after the other instead of failing with SQLITE_BUSY or acting on a stale read.
+             */
+            'transaction_mode' => 'IMMEDIATE',
         ],
 
         'mysql' => [

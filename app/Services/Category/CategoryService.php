@@ -6,6 +6,7 @@ use App\Dtos\Category\StoreCategoryDto;
 use App\Dtos\Category\UpdateCategoryDto;
 use App\Dtos\Moderation\UpdateModerationDto;
 use App\Enums\ModerationStatus;
+use App\Exceptions\ModerationConflictException;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Category;
 use App\Models\User;
@@ -72,17 +73,26 @@ final class CategoryService
     }
 
     /**
+     * A new name sends the category back to pending as a new revision (see `HasModeration`).
+     *
+     * The row is read again and locked first, so the edit is compared with the stored status and revision even when
+     * an admin moderated the category after it was loaded.
+     *
      * @throws ValidationException
      */
     public function update(Category $category, UpdateCategoryDto $payload): Category
     {
         try {
-            $category->update($payload->toArray());
+            return DB::transaction(function () use ($category, $payload): Category {
+                $category = Category::query()->whereKey($category->getKey())->lockForUpdate()->firstOrFail();
+
+                $category->update($payload->toArray());
+
+                return $category;
+            });
         } catch (UniqueConstraintViolationException) {
             throw $this->nameTaken();
         }
-
-        return $category;
     }
 
     /**
@@ -105,18 +115,36 @@ final class CategoryService
 
     /**
      * Approve or reject the category as the given admin.
+     *
+     * The decision is about the revision the admin reviewed, and only a pending category can get one. The row is
+     * read again and locked first, so an edit saved in between makes the decision stale instead of approving a name
+     * the admin never saw.
+     *
+     * @throws ModerationConflictException
      */
     public function moderate(Category $category, User $moderator, UpdateModerationDto $payload): Category
     {
-        if ($payload->status === ModerationStatus::Approved) {
-            $category->markAsApprovedBy($moderator);
-        } else {
-            $category->markAsRejectedBy($moderator, $payload->rejectionReason);
-        }
+        return DB::transaction(function () use ($category, $moderator, $payload): Category {
+            $category = Category::query()->whereKey($category->getKey())->lockForUpdate()->firstOrFail();
 
-        $category->save();
+            if ($category->revision !== $payload->revision) {
+                throw ModerationConflictException::staleRevision($category, $payload->revision);
+            }
 
-        return $category;
+            if (! $category->isPending()) {
+                throw ModerationConflictException::notPending($category);
+            }
+
+            if ($payload->status === ModerationStatus::Approved) {
+                $category->markAsApprovedBy($moderator);
+            } else {
+                $category->markAsRejectedBy($moderator, $payload->rejectionReason);
+            }
+
+            $category->save();
+
+            return $category;
+        });
     }
 
     /**

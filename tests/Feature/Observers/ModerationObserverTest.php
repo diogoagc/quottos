@@ -23,7 +23,7 @@ it('records an approval through the moderation endpoint, credited to the admin',
     $quote = Quote::factory()->create();
     $admin = actingAsAdmin();
 
-    $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved'])->assertOk();
+    $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved', 'revision' => 1])->assertOk();
 
     expect($quote->moderationTransitions()->latest()->first())
         ->from_status->toBe(ModerationStatus::Pending)
@@ -37,6 +37,7 @@ it('records a rejection with its reason, credited to the admin', function () {
 
     $this->putJson(route('categories.moderation.update', $category), [
         'status' => 'rejected',
+        'revision' => 1,
         'rejection_reason' => 'Too vague.',
     ])->assertOk();
 
@@ -82,11 +83,23 @@ it('replays every status a record went through, in order', function () {
 });
 
 it('records nothing when an update keeps the status', function () {
-    $author = Author::factory()->approved()->create();
+    $author = Author::factory()->create();
 
     $author->update(['name' => 'Ada Lovelace']);
 
     expect($author->moderationTransitions()->count())->toBe(1);
+});
+
+it('records the reset to pending when an approved record is edited, credited to the editor', function () {
+    $user = actingAsUser();
+    $quote = Quote::factory()->for($user, 'creator')->approved()->create();
+
+    $this->patchJson(route('quotes.update', $quote), ['content' => 'To be, or not to be.'])->assertOk();
+
+    expect($quote->moderationTransitions()->latest()->first())
+        ->from_status->toBe(ModerationStatus::Approved)
+        ->to_status->toBe(ModerationStatus::Pending)
+        ->actor_id->toBe($user->id);
 });
 
 it('credits nobody with a change that has no logged-in user', function () {

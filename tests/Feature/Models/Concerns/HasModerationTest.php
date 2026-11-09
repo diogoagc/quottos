@@ -64,6 +64,61 @@ it('leaves saving the decision to the caller', function () {
     expect($author->fresh()->isPending())->toBeTrue();
 });
 
+it('starts a new record at revision 1', function () {
+    $author = Author::factory()->create();
+
+    expect($author->revision)->toBe(1);
+    expect($author->fresh()->revision)->toBe(1);
+});
+
+it('makes an edited record a new pending revision, and forgets the previous decision', function () {
+    $author = Author::factory()->rejected(reason: 'Misspelled.')->create();
+
+    $author->markAsEdited();
+
+    expect($author)
+        ->isPending()->toBeTrue()
+        ->revision->toBe(2)
+        ->moderated_by->toBeNull()
+        ->moderated_at->toBeNull()
+        ->rejection_reason->toBeNull();
+});
+
+it('adds one revision per save however often the record is marked as edited', function () {
+    $author = Author::factory()->create();
+
+    $author->markAsEdited();
+    $author->markAsEdited();
+    $author->save();
+
+    expect($author->fresh()->revision)->toBe(2);
+});
+
+it('sends a record back to pending when its content is saved with a change', function (string $model, array $change) {
+    $record = $model::factory()->approved()->create();
+
+    $record->update($change);
+
+    expect($record->fresh())
+        ->isPending()->toBeTrue()
+        ->revision->toBe(2);
+})->with([
+    'author name' => [Author::class, ['name' => 'Ada Lovelace']],
+    'category name' => [Category::class, ['name' => 'Wisdom']],
+    'quote content' => [Quote::class, ['content' => 'To be, or not to be.']],
+]);
+
+it('keeps the decision and the revision when only the moderation changes', function () {
+    $author = Author::factory()->create();
+
+    $author->markAsApprovedBy(User::factory()->admin()->create());
+    $author->save();
+
+    expect($author->fresh())
+        ->isApproved()->toBeTrue()
+        ->revision->toBe(1);
+});
+
 it('links the record to the admin who moderated it', function () {
     $admin = User::factory()->admin()->create();
     $author = Author::factory()->approved($admin)->create();

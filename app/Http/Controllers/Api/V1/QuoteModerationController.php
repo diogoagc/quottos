@@ -17,7 +17,8 @@ final class QuoteModerationController extends Controller
     /**
      * Moderate a quote.
      *
-     * Admins only. Approve the quote, or reject it with an optional reason for its owner.
+     * Admins only. Approve the quote, or reject it with an optional reason for its owner. Send the `revision` you
+     * reviewed: the decision is refused with a 409 if the quote was edited since, or if it isn't pending.
      */
     public function update(UpdateModerationRequest $request, Quote $quote): QuoteResource
     {

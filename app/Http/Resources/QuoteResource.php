@@ -32,6 +32,7 @@ class QuoteResource extends JsonApiResource
         return [
             'content',
             'status',
+            'revision',
             'rejection_reason',
             'moderated_at',
             'created_at',

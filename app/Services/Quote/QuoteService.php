@@ -6,6 +6,7 @@ use App\Dtos\Moderation\UpdateModerationDto;
 use App\Dtos\Quote\StoreQuoteDto;
 use App\Dtos\Quote\UpdateQuoteDto;
 use App\Enums\ModerationStatus;
+use App\Exceptions\ModerationConflictException;
 use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -87,15 +88,29 @@ final class QuoteService
 
     /**
      * Categories are only synced when they were sent: null keeps the existing ones, [] removes them all.
+     *
+     * A new content or author sends the quote back to pending as a new revision (see `HasModeration`), and so does
+     * a change of categories. The row is read again and locked first, so the edit is compared with the stored status
+     * and revision even when an admin moderated the quote after it was loaded.
      */
     public function update(Quote $quote, UpdateQuoteDto $payload): Quote
     {
-        DB::transaction(function () use ($quote, $payload): void {
-            $quote->update($payload->toArray());
+        $quote = DB::transaction(function () use ($quote, $payload): Quote {
+            $quote = Quote::query()->whereKey($quote->getKey())->lockForUpdate()->firstOrFail();
+
+            $quote->fill($payload->toArray());
 
             if ($payload->categories !== null) {
-                $quote->categories()->sync($payload->categories);
+                $changes = $quote->categories()->sync($payload->categories);
+
+                if ($changes['attached'] !== [] || $changes['detached'] !== []) {
+                    $quote->markAsEdited();
+                }
             }
+
+            $quote->save();
+
+            return $quote;
         });
 
         return $quote->load(['author', 'categories']);
@@ -108,17 +123,35 @@ final class QuoteService
 
     /**
      * Approve or reject the quote as the given admin.
+     *
+     * The decision is about the revision the admin reviewed, and only a pending quote can get one. The row is read
+     * again and locked first, so an edit saved in between makes the decision stale instead of approving content the
+     * admin never saw.
+     *
+     * @throws ModerationConflictException
      */
     public function moderate(Quote $quote, User $moderator, UpdateModerationDto $payload): Quote
     {
-        if ($payload->status === ModerationStatus::Approved) {
-            $quote->markAsApprovedBy($moderator);
-        } else {
-            $quote->markAsRejectedBy($moderator, $payload->rejectionReason);
-        }
+        return DB::transaction(function () use ($quote, $moderator, $payload): Quote {
+            $quote = Quote::query()->whereKey($quote->getKey())->lockForUpdate()->firstOrFail();
 
-        $quote->save();
+            if ($quote->revision !== $payload->revision) {
+                throw ModerationConflictException::staleRevision($quote, $payload->revision);
+            }
 
-        return $quote;
+            if (! $quote->isPending()) {
+                throw ModerationConflictException::notPending($quote);
+            }
+
+            if ($payload->status === ModerationStatus::Approved) {
+                $quote->markAsApprovedBy($moderator);
+            } else {
+                $quote->markAsRejectedBy($moderator, $payload->rejectionReason);
+            }
+
+            $quote->save();
+
+            return $quote;
+        });
     }
 }

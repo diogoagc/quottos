@@ -17,7 +17,8 @@ final class CategoryModerationController extends Controller
     /**
      * Moderate a category.
      *
-     * Admins only. Approve the category, or reject it with an optional reason for its owner.
+     * Admins only. Approve the category, or reject it with an optional reason for its owner. Send the `revision` you
+     * reviewed: the decision is refused with a 409 if the category was edited since, or if it isn't pending.
      */
     public function update(UpdateModerationRequest $request, Category $category): CategoryResource
     {

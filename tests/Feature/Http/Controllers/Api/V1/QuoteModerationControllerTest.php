@@ -8,7 +8,7 @@ describe('update', function () {
     it('returns 401 when no token is provided', function () {
         $quote = Quote::factory()->create();
 
-        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved']);
+        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertUnauthorized();
         expect($quote->fresh()->isPending())->toBeTrue();
@@ -19,7 +19,7 @@ describe('update', function () {
         $admin = actingAsAdmin();
         $quote = Quote::factory()->create();
 
-        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved']);
+        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertOk()
             ->assertJsonPath('data.attributes.status', 'approved')
@@ -37,6 +37,7 @@ describe('update', function () {
 
         $response = $this->putJson(route('quotes.moderation.update', $quote), [
             'status' => 'rejected',
+            'revision' => 1,
             'rejection_reason' => 'This quote is misattributed.',
         ]);
 
@@ -53,7 +54,7 @@ describe('update', function () {
         actingAsAdmin();
         $quote = Quote::factory()->create();
 
-        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'rejected']);
+        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'rejected', 'revision' => 1]);
 
         $response->assertOk()->assertJsonPath('data.attributes.status', 'rejected');
         expect($quote->fresh())
@@ -65,7 +66,7 @@ describe('update', function () {
         $user = actingAsUser();
         $quote = Quote::factory()->for($user, 'creator')->create();
 
-        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved']);
+        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertForbidden();
         expect($quote->fresh()->isPending())->toBeTrue();
@@ -74,10 +75,53 @@ describe('update', function () {
     it('returns 404 when the quote does not exist', function () {
         actingAsAdmin();
 
-        $response = $this->putJson(route('quotes.moderation.update', (string) Str::uuid7()), ['status' => 'approved']);
+        $response = $this->putJson(route('quotes.moderation.update', (string) Str::uuid7()), ['status' => 'approved', 'revision' => 1]);
 
         $response->assertNotFound();
     });
+
+    it('approves the current revision of a quote that was edited before', function () {
+        actingAsAdmin();
+        $quote = Quote::factory()->create();
+        $quote->update(['content' => 'To be, or not to be.']);
+
+        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'approved', 'revision' => 2]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.attributes.status', 'approved')
+            ->assertJsonPath('data.attributes.revision', 2);
+    });
+
+    it('returns 409 when the quote was edited after the reviewed revision', function (array $decision) {
+        actingAsAdmin();
+        $quote = Quote::factory()->create(['content' => 'To be, or not to bee.']);
+        $quote->update(['content' => 'To be, or not to be.']);
+
+        $response = $this->putJson(route('quotes.moderation.update', $quote), [...$decision, 'revision' => 1]);
+
+        $response->assertConflict()
+            ->assertJsonPath('errors.0.detail', 'This quote has changed since revision 1. Review revision 2 before moderating it.');
+        expect($quote->fresh())
+            ->isPending()->toBeTrue()
+            ->moderated_by->toBeNull();
+    })->with([
+        'approval' => [['status' => 'approved']],
+        'rejection' => [['status' => 'rejected', 'rejection_reason' => 'Misattributed.']],
+    ]);
+
+    it('returns 409 when the quote is no longer pending', function (string $factoryState, string $status) {
+        actingAsAdmin();
+        $quote = Quote::factory()->{$factoryState}()->create();
+
+        $response = $this->putJson(route('quotes.moderation.update', $quote), ['status' => 'rejected', 'revision' => 1]);
+
+        $response->assertConflict()
+            ->assertJsonPath('errors.0.detail', "Only a pending quote can be moderated, and this one is {$status}.");
+        expect($quote->fresh()->status->value)->toBe($status);
+    })->with([
+        'approved' => ['approved', 'approved'],
+        'rejected' => ['rejected', 'rejected'],
+    ]);
 
     it('returns 422 when the decision is invalid', function (array $body, string $field, string $message) {
         actingAsAdmin();
@@ -88,6 +132,9 @@ describe('update', function () {
         $response->assertUnprocessable()->assertJsonApiValidationErrors([$field => $message]);
         expect($quote->fresh()->isPending())->toBeTrue();
     })->with([
+        'missing revision' => [['status' => 'approved'], 'revision', 'The revision field is required.'],
+        'revision that is not an integer' => [['status' => 'approved', 'revision' => 'latest'], 'revision', 'The revision field must be an integer.'],
+        'revision below 1' => [['status' => 'approved', 'revision' => 0], 'revision', 'The revision field must be at least 1.'],
         'missing status' => [[], 'status', 'The status field is required.'],
         'pending status' => [['status' => 'pending'], 'status', 'The selected status is invalid.'],
         'unknown status' => [['status' => 'validated'], 'status', 'The selected status is invalid.'],

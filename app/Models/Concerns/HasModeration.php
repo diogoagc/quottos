@@ -14,31 +14,44 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 /**
  * Moderation by an admin: the record's status, who decided it and when, and why it was rejected.
  *
- * New records start as pending. The `markAs…` methods don't save: persisting is the caller's job. Every status
- * the record takes is appended to its moderation history by `ModerationObserver`.
+ * - New records start as pending, at revision 1.
+ * - An admin approves or rejects a pending record.
+ * - Editing the record's content (any fillable attribute) makes it a new revision, and sends it back to pending:
+ *   an approved record is no longer public, and a rejected one is resubmitted without its old rejection reason.
+ *
+ * The `markAs…` methods don't save: persisting is the caller's job. Every status the record takes is appended to
+ * its moderation history by `ModerationObserver`.
  */
 trait HasModeration
 {
     /**
-     * Record the moderation history of the model. `observe()` builds a model instance, so it waits until the
-     * model has booted.
+     * Send the record back to pending whenever its content is edited, and record its moderation history.
+     * `observe()` builds a model instance, so it waits until the model has booted.
      */
     protected static function bootHasModeration(): void
     {
+        static::updating(function (self $model): void {
+            if ($model->isDirty($model->getFillable())) {
+                $model->markAsEdited();
+            }
+        });
+
         static::whenBooted(fn () => static::observe(ModerationObserver::class));
     }
 
     /**
-     * Start new records as pending, and cast the status and the moderation date.
+     * Start new records as pending at revision 1, and cast the status, the revision and the moderation date.
      */
     protected function initializeHasModeration(): void
     {
         $this->mergeCasts([
             'status' => ModerationStatus::class,
+            'revision' => 'integer',
             'moderated_at' => 'datetime',
         ]);
 
         $this->attributes['status'] ??= ModerationStatus::Pending->value;
+        $this->attributes['revision'] ??= 1;
     }
 
     /**
@@ -108,6 +121,24 @@ trait HasModeration
             'moderated_by' => $moderator->getKey(),
             'moderated_at' => now(),
             'rejection_reason' => $reason,
+        ]);
+    }
+
+    /**
+     * Make the record a new revision waiting for moderation, and forget the previous decision.
+     *
+     * The new revision is always one more than the saved one, however often this runs before the record is saved.
+     * Editing a fillable attribute calls it on save; call it directly for edits outside the record's own columns,
+     * such as the categories of a quote.
+     */
+    public function markAsEdited(): void
+    {
+        $this->forceFill([
+            'revision' => $this->getOriginal('revision') + 1,
+            'status' => ModerationStatus::Pending,
+            'moderated_by' => null,
+            'moderated_at' => null,
+            'rejection_reason' => null,
         ]);
     }
 

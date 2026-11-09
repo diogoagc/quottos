@@ -171,6 +171,7 @@ describe('show', function () {
                 'name' => 'Science Fiction',
                 'slug' => 'science-fiction',
                 'status' => 'pending',
+                'revision' => 1,
                 'rejection_reason' => null,
                 'moderated_at' => null,
                 'created_at' => '2026-01-01T10:00:00.000000Z',
@@ -307,6 +308,25 @@ describe('update', function () {
         $response->assertOk()->assertJsonPath('data.attributes.name', 'Science Fiction');
         expect($category->fresh()->name)->toBe('Science Fiction');
     });
+
+    it('sends a renamed category back to pending as a new revision, without its previous decision', function (string $state, array $stateArguments) {
+        $user = actingAsUser();
+        $category = Category::factory()->for($user, 'creator')->{$state}(...$stateArguments)->create(['name' => 'Sience Fiction']);
+
+        $response = $this->patchJson(route('categories.update', $category), ['name' => 'Science Fiction']);
+
+        $response->assertOk()
+            ->assertJsonPath('data.attributes.status', 'pending')
+            ->assertJsonPath('data.attributes.revision', 2)
+            ->assertJsonPath('data.attributes.rejection_reason', null)
+            ->assertJsonPath('data.attributes.moderated_at', null);
+        expect($category->fresh())
+            ->isPending()->toBeTrue()
+            ->moderated_by->toBeNull();
+    })->with([
+        'approved' => ['approved', []],
+        'rejected' => ['rejected', ['reason' => 'Misspelled.']],
+    ]);
 
     it('lets the owner change only the case of the name', function () {
         $user = actingAsUser();

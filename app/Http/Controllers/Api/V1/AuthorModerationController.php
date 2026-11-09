@@ -17,7 +17,8 @@ final class AuthorModerationController extends Controller
     /**
      * Moderate an author.
      *
-     * Admins only. Approve the author, or reject it with an optional reason for its owner.
+     * Admins only. Approve the author, or reject it with an optional reason for its owner. Send the `revision` you
+     * reviewed: the decision is refused with a 409 if the author was edited since, or if it isn't pending.
      */
     public function update(UpdateModerationRequest $request, Author $author): AuthorResource
     {
