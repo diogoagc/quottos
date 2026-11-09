@@ -124,6 +124,11 @@ Run the whole quality gate: the Pint check, Larastan, then the Pest suite with t
 composer test
 ```
 
+Check the installed packages against the security advisories. CI runs it too, and fails when Composer reports an advisory.
+```bash
+composer audit
+```
+
 ## API
 
 The API lives under `/api/v1` and answers in [JSON:API](https://jsonapi.org/) (`application/vnd.api+json`).
