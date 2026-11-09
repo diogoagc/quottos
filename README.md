@@ -369,6 +369,10 @@ Every `404` says `Resource not found.`, whether the resource doesn't exist or it
 | `422` | The request body or query didn't pass validation |
 | `429` | Too many requests. The `Retry-After` header says how many seconds to wait. |
 
+### Security headers
+
+Every response, errors included, has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. Every response but the HTML docs page also has `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, so JSON opened in a browser can't load or run anything. Over HTTPS, `Strict-Transport-Security: max-age=31536000` keeps browsers on HTTPS. There is no `Permissions-Policy`: the CSP already stops the scripts that would use those browser features.
+
 ## Technical Specifications
 
 This project follows a few important technical conventions:

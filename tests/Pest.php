@@ -67,6 +67,17 @@ TestResponse::macro('assertJsonApiValidationErrors', function (array $errors): T
     return $this;
 });
 
+/**
+ * Assert that the response has the security headers of a response that isn't an HTML page.
+ */
+TestResponse::macro('assertSecurityHeaders', function (): TestResponse {
+    /** @var TestResponse<Response> $this */
+    return $this->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeader('Referrer-Policy', 'no-referrer')
+        ->assertHeader('X-Frame-Options', 'DENY')
+        ->assertHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+});
+
 /*
 |--------------------------------------------------------------------------
 | Functions
