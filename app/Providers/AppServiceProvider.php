@@ -198,11 +198,23 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Configure the named rate limiters used by the API routes.
+     *
+     * Every API request counts against `api`. Authenticated requests that change data also count against `writes`,
+     * and the endpoints that guess passwords, send emails or check signatures have stricter buckets of their own.
+     * These limit the request rate. How much content an account may keep is the separate content quota.
      */
     protected function configureRateLimiting(): void
     {
         RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(60)
             ->by($request->user()?->id ?: $request->ip()));
+
+        /**
+         * Creating, changing and deleting cost more than reading, so they get half the API rate per user. The limiter
+         * covers every authenticated route and lets reads through, so a new write endpoint is limited too.
+         */
+        RateLimiter::for('writes', fn (Request $request): Limit => $request->isMethodSafe()
+            ? Limit::none()
+            : Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
 
         RateLimiter::for('login', fn (Request $request): Limit => Limit::perMinute(5)
             ->by(Str::transliterate(Str::lower($request->string('email')).'|'.$request->ip())));
@@ -225,8 +237,8 @@ class AppServiceProvider extends ServiceProvider
             ->by($request->ip()));
 
         /**
-         * Asking for a verification link sends an email, and using one checks a signature. Both share one bucket per
-         * user, as Laravel's own verification routes do.
+         * Asking for a verification link sends an email, using one checks a signature, and changing the account's
+         * name or email may send one too. They share one bucket per user, as Laravel's own verification routes do.
          */
         RateLimiter::for('verification', fn (Request $request): Limit => Limit::perMinute(6)
             ->by($request->user()?->id ?: $request->ip()));

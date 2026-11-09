@@ -193,7 +193,21 @@ Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens, and ever
    - `POST /auth/logout-all` revokes all of your tokens, and answers `204 No Content`.
    - Changing your password (`PUT /auth/password`) revokes all of your tokens, including the one you sent: log in again with the new password. Resetting it revokes them all too.
 
-Login, register, password reset, and the endpoints that check your current password allow 5 requests a minute. Verifying your email and asking for a new link share 6 a minute. Everything else allows 60 a minute.
+### Rate limits
+
+Every request counts against the general limit, and some endpoints also count against a stricter one. Going over any of them answers `429`, with a `Retry-After` header that says how many seconds to wait.
+
+| Limit | Applies to | Counted per |
+| --- | --- | --- |
+| 60 a minute | Every endpoint, the random quote included | User, or IP for guests |
+| 30 a minute | Every request that creates, changes or deletes something with a token (`POST`, `PUT`, `PATCH`, `DELETE`). Reads don't count. | User |
+| 5 a minute | `POST /auth/login` | Email and IP |
+| 5 a minute | `POST /auth/register` | IP |
+| 5 a minute, shared | `POST /auth/forgot-password`, `POST /auth/reset-password` | IP |
+| 5 a minute, shared | `PUT /auth/password`, `DELETE /auth/user` (they check your password) | User |
+| 6 a minute, shared | `POST /auth/email/verify/…`, `POST /auth/email/verification-notification`, `PATCH /auth/user` (they check a signature or send an email) | User |
+
+These limit how fast you can call the API. How much content an account can keep is the separate [content quota](#content-quota).
 
 ### Endpoints
 

@@ -136,4 +136,29 @@ describe('rate limiting', function () {
 
         expect($routesWithoutLimiter)->toBeEmpty();
     });
+
+    it('applies the writes rate limiter to every route that needs a token', function () {
+        $routesWithoutLimiter = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'api/'))
+            ->filter(fn (RoutingRoute $route): bool => in_array('auth:sanctum', $route->gatherMiddleware(), true))
+            ->reject(fn (RoutingRoute $route): bool => in_array(
+                ThrottleRequests::class.':writes',
+                Route::gatherRouteMiddleware($route),
+                true,
+            ))
+            ->map(fn (RoutingRoute $route): string => $route->uri());
+
+        expect($routesWithoutLimiter)->toBeEmpty();
+    });
+
+    it('gives the endpoints that need no token but check credentials or send emails a strict limiter', function (string $routeName, string $limiter) {
+        $route = Route::getRoutes()->getByName($routeName);
+
+        expect(Route::gatherRouteMiddleware($route))->toContain(ThrottleRequests::class.':'.$limiter);
+    })->with([
+        ['auth.register', 'register'],
+        ['auth.login', 'login'],
+        ['auth.password.forgot', 'password-reset'],
+        ['auth.password.reset', 'password-reset'],
+    ]);
 });

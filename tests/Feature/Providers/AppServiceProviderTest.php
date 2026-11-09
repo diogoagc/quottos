@@ -103,6 +103,44 @@ describe('rate limiting', function () {
         $response->assertTooManyRequests();
     });
 
+    it('allows 30 writes a minute per user, without slowing their reads down', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+
+        for ($request = 1; $request <= 30; $request++) {
+            $this->patchJson(route('authors.update', $author), ['name' => "Author {$request}"])->assertOk();
+        }
+
+        $this->patchJson(route('authors.update', $author), ['name' => 'One too many'])->assertTooManyRequests();
+        $this->deleteJson(route('authors.destroy', $author))->assertTooManyRequests();
+        $this->getJson(route('authors.show', $author))->assertOk();
+    });
+
+    it('counts the writes of each user apart', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+        for ($request = 1; $request <= 30; $request++) {
+            $this->patchJson(route('authors.update', $author), ['name' => "Author {$request}"]);
+        }
+
+        $otherUser = actingAsUser();
+        $othersAuthor = Author::factory()->for($otherUser, 'creator')->create();
+
+        $this->patchJson(route('authors.update', $othersAuthor), ['name' => 'Ada Lovelace'])->assertOk();
+    });
+
+    it('shares 6 requests a minute between changing the account and asking for a verification link', function () {
+        actingAsUnverifiedUser();
+
+        for ($attempt = 1; $attempt <= 6; $attempt++) {
+            $this->patchJson(route('auth.me.update'), ['name' => "Jane {$attempt}"]);
+        }
+
+        $response = $this->postJson(route('auth.verification.send'));
+
+        $response->assertTooManyRequests();
+    });
+
     it('shares 5 password checks a minute between changing the password and deleting the account', function () {
         Sanctum::actingAs(User::factory()->create(['password' => 'secret']));
 

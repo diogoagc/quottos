@@ -86,7 +86,7 @@ return [
 
             Lists are paginated with `page` and `per_page` (up to 100). They take `filter[...]`, `sort` (prefix a field with `-` to sort descending) and `include` (comma-separated relationships).
 
-            The API allows 60 requests a minute per user, or per IP for guests. Logging in, registering, password resets and password checks allow 5 a minute.
+            The API allows 60 requests a minute per user, or per IP for guests. Requests that create, change or delete something with a token also share 30 a minute per user. Logging in, registering, password resets and password checks allow 5 a minute, and verifying the email, asking for a new link and changing the account share 6. Going over a limit answers 429 with a `Retry-After` header.
             MARKDOWN,
     ],
 
