@@ -3,18 +3,31 @@
 namespace App\Models\Concerns;
 
 use App\Enums\ModerationStatus;
+use App\Models\ModerationTransition;
 use App\Models\User;
+use App\Observers\ModerationObserver;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * Moderation by an admin: the record's status, who decided it and when, and why it was rejected.
  *
- * New records start as pending. The `markAs…` methods don't save: persisting is the caller's job.
+ * New records start as pending. The `markAs…` methods don't save: persisting is the caller's job. Every status
+ * the record takes is appended to its moderation history by `ModerationObserver`.
  */
 trait HasModeration
 {
+    /**
+     * Record the moderation history of the model. `observe()` builds a model instance, so it waits until the
+     * model has booted.
+     */
+    protected static function bootHasModeration(): void
+    {
+        static::whenBooted(fn () => static::observe(ModerationObserver::class));
+    }
+
     /**
      * Start new records as pending, and cast the status and the moderation date.
      */
@@ -36,6 +49,16 @@ trait HasModeration
     public function moderator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'moderated_by');
+    }
+
+    /**
+     * Get every status change of the record, from its creation on.
+     *
+     * @return MorphMany<ModerationTransition, $this>
+     */
+    public function moderationTransitions(): MorphMany
+    {
+        return $this->morphMany(ModerationTransition::class, 'subject');
     }
 
     /**

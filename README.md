@@ -223,6 +223,8 @@ Every quote, author and category has a moderation `status`: `pending`, `approved
 
 `status` is `approved` or `rejected`. `rejection_reason` is optional, and only allowed with `rejected`. The response is the moderated resource, whose attributes show the `status`, the `rejection_reason` and the `moderated_at` date.
 
+Every status a resource takes, from its creation on, is appended to a moderation history (`moderation_transitions`) with the previous and new status, the user who changed it, the rejection reason and the time. The history can't be changed or deleted through the application, and it outlives the resource. The API doesn't expose it.
+
 ### Filtering, sorting, including and pagination
 
 The list endpoints take JSON:API-style query parameters:
