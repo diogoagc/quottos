@@ -3,6 +3,8 @@
 > Snapshot taken on **2026-10-21** at commit `c80e5a4`: Laravel 13.35, PHP 8.4.26 (local), Pest 4.7.
 >
 > Tick the boxes as you go. Aim for one checkbox per commit.
+>
+> **Since 2026-11-09, Quottos is API-only**: the home page, Tailwind, Vite and npm are gone, `/` answers JSON, and content goes through moderation, email verification, a content quota, audit and usage logs. The [README](README.md#architecture) describes the current architecture. The snapshot below is kept as it was.
 
 - [1. The goal](#1-the-goal)
 - [2. What's done](#2-whats-done-)
@@ -177,7 +179,7 @@ My recommendation is in **bold**, and the guide below assumes it. Change it here
 | **Error** format | Laravel default `{message, errors}` / JSON:API `errors[]` / RFC 9457 | **JSON:API `errors[]`**, because the README promises JSON:API. |
 | How are roles stored? | `is_admin` boolean / `role` enum | **Keep `is_admin`.** There are only two roles. |
 | IDs | Auto-increment / UUIDs / ULIDs (source 4) | **UUIDv7 primary keys** (`HasUuids`) on users, authors, categories and quotes. Policies stop access, but sequential ids still leak how many records exist and how fast they grow, and quotes expose their creator's id. Switching was free before the first deploy. |
-| Home page | Minimal UI / JSON landing page (sources 1, 2) | **A tiny landing page that links to `/docs/api`.** UI work comes last. |
+| Home page | Minimal UI / JSON landing page (sources 1, 2) | **A JSON document at `/` that names the API and links to `/docs/api`.** Quottos is API-only; a UI would be a separate project. |
 
 ---
 
@@ -305,7 +307,7 @@ Each feature ships with its tests.
   - There are no `*Repository` classes, and services are only used by controllers and commands.
   - No `dd`, `dump` or `ray` calls.
 - [X] **GitHub Actions** (`.github/workflows/tests.yml`): PHP 8.5, `composer install`, then Pint `--test`, Larastan and Pest.
-- [X] **Dependabot** for composer, npm and github-actions. This keeps your "always latest" rule without manual work.
+- [X] **Dependabot** for composer and github-actions (npm until the frontend tooling was removed). This keeps your "always latest" rule without manual work.
 - [ ] Raise Larastan step by step (5 → 6 → … → max), fixing issues as you go.
 - [X] Add an **API section to the README**:
   - the auth flow (register → token → `Authorization: Bearer`)
@@ -315,9 +317,9 @@ Each feature ships with its tests.
   - a link to `/docs/api`
 - [X] Run Boost's **`/infer-conventions`** skill to record the final conventions in `.ai/rules`, so Claude and Copilot follow them.
 
-### Phase 6: Minimal UI (optional, last)
+### Phase 6: API root
 
-- [X] Turn the home page into a tiny landing page with a random quote and a link to the docs, or remove the UI claims from the README.
+- [X] Replace the home page with a JSON document at `/` that names the API and links to the docs, and remove the UI claims from the README.
 
 ---
 

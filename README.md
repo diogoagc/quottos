@@ -23,8 +23,10 @@ It is an API only, with no user interface: even `/` answers JSON, with the API's
 - [Features](#features)
 - [Purpose](#purpose)
 - [Tech Stack](#tech-stack)
+- [Architecture](#architecture)
 - [Local Installation](#local-installation)
 - [Command Line Goodies](#command-line-goodies)
+- [Continuous integration](#continuous-integration)
 - [API](#api)
 - [Technical specifications](#technical-specifications)
 - [Contributing](#contributing)
@@ -32,9 +34,9 @@ It is an API only, with no user interface: even `/` answers JSON, with the API's
 
 ## Features
 
-- Get random quotes at any time, no account needed!
-- Manage your own authors, categories and quotes through a versioned JSON:API
-- Admins approve or reject content and manage users
+- Get a random quote at any time, no account needed!
+- Manage your own authors, categories and quotes through a versioned JSON:API, once your email is verified
+- Admins approve or reject every quote, author and category before anyone else sees it, and manage users
 - Interactive API reference generated from the code
 - Clean and readable codebase for learning purposes
 
@@ -52,7 +54,39 @@ It focuses on simplicity, readability, and a pleasant developer experience inste
 - [Scramble](https://scramble.dedoc.co/) for the API reference
 - [Pest 5](https://pestphp.com/), [Larastan](https://github.com/larastan/larastan) and [Pint](https://laravel.com/docs/pint) for tests, static analysis and code style
 
+- [SQLite](https://www.sqlite.org/) as the database, in development, in the tests and, for now, in production
+
 There is no frontend build: the API needs neither Node.js nor npm.
+
+## Architecture
+
+Quottos is an API-only Laravel application. Every endpoint lives under `/api/v1`, answers JSON:API documents, and is described by the OpenAPI document that [Scramble](https://scramble.dedoc.co/) generates from the code (`/docs/api`, `/docs/api.json`). `/` answers a small JSON:API document that links to them. A client of the API, such as a future website or app, is a separate project.
+
+A request goes through these layers:
+
+| Layer | Where | What it does |
+| --- | --- | --- |
+| Global middleware | `app/Http/Middleware`, `bootstrap/app.php` | Security headers on every response, and a usage log row for every `/api/v1` request |
+| Routes | `routes/api.php` | `auth:sanctum` (a token), `verified` (a verified email) and the named rate limiters |
+| Form Requests | `app/Http/Requests/Api/V1` | Validation, and authorization through the Policies, before the controller runs |
+| Controllers | `app/Http/Controllers/Api/V1` | Thin: call one service method and return a JSON:API resource or `204` |
+| Services | `app/Services` | Business rules, transactions and queries, one service per resource |
+| Models and concerns | `app/Models` | Ownership (`HasCreator`), moderation (`HasModeration`), soft deletes for deleted accounts |
+| Observers | `app/Observers` | The moderation history and the audit log, written as models change |
+| Resources | `app/Http/Resources` | Laravel's `JsonApiResource` documents |
+| Errors | `bootstrap/app.php` | Every error as a JSON:API error object |
+
+The main decisions:
+
+- **Authentication**: [Sanctum](https://laravel.com/docs/sanctum) personal access tokens, sent as `Authorization: Bearer <token>`. There are no sessions or cookies for the API. A new account must [verify its email address](#authentication) through the API before using anything but its account.
+- **Ownership**: users create and own their authors, categories and quotes (`created_by`). Authors are names of the people quoted, not users. A quote can only use its creator's authors and categories.
+- **Moderation**: every quote, author and category is `pending`, `approved` or `rejected`, and every edit sends it back to `pending`. An admin moderates a given revision, so a stale decision is refused. See [Moderation](#moderation).
+- **Authorization**: every decision is a Policy (`app/Policies`), where admins pass in `before()`. Only published content (a quote approved with its author and categories) is ever shown to someone other than its owner. See [Who sees what](#who-sees-what).
+- **Limits**: a [content quota](#content-quota) of 1000 quotes, authors and categories per account, and [rate limits](#rate-limits) per user or IP.
+- **Records kept**: an append-only [moderation history](#moderation) and [audit log](#audit-log), a [usage log](#usage-log) of every API request and a log of [quote serves](#quote-serves). None of them is exposed by the API yet.
+- **Database**: SQLite, including the first production deployments. Transactions start in `IMMEDIATE` mode (`config/database.php`), because SQLite ignores `lockForUpdate()`: the transactions that check and then write (moderation, edits, the content quota, the last admin) run one after the other. Nothing is queued: mails are sent during the request, so no queue worker is needed.
+
+The conventions the code follows (controllers, services, DTOs, policies, tests, …) are recorded in [`.ai/rules`](.ai/rules/index.md).
 
 ## Local Installation
 
@@ -105,6 +139,16 @@ The tests use the SQLite database `database/testing.sqlite` (see `.env.testing`)
 touch database/testing.sqlite
 ```
 
+Then run the whole Pest suite (unit, feature and architecture tests), or a part of it:
+
+```bash
+php artisan test
+php artisan test tests/Feature/Http/Controllers/Api/V1/QuoteControllerTest.php
+php artisan test --filter="moderation"
+```
+
+Mails are kept in memory during the tests (`MAIL_MAILER=array`), so nothing is sent.
+
 ### Command Line Goodies
 
 Update every dependency to its latest version, then raise the constraints in `composer.json` to match
@@ -143,6 +187,19 @@ Check that Scramble generates the API documentation without errors, then export 
 php artisan scramble:analyze --fail-on-empty
 php artisan scramble:export --path=storage/app/openapi.json
 ```
+
+## Continuous integration
+
+GitHub Actions (`.github/workflows/tests.yml`) runs on every push to `main` and every pull request, with PHP 8.5 and SQLite:
+
+1. `composer install`
+2. `composer audit`: fails on a security advisory
+3. Pint, in check mode (`composer test:lint`)
+4. Larastan (`composer analyse`)
+5. `php artisan scramble:analyze --fail-on-empty`, then `scramble:export`: fails when the OpenAPI document can't be generated or has no paths
+6. Pest (`php artisan test`), with the architecture tests
+
+Dependabot (`.github/dependabot.yml`) opens the weekly updates of the Composer packages and the GitHub Actions.
 
 ## API
 
@@ -437,8 +494,8 @@ This project follows a few important technical conventions:
 - Every endpoint returns a JSON:API resource, a collection of them, or `204 No Content`.
 - Every error uses the same JSON:API error format.
 - Every endpoint is versioned under `/api/v1`, rate limited, and documented at `/docs/api`.
-
-The conventions the code follows (controllers, services, DTOs, policies, tests, …) are recorded in [`.ai/rules`](.ai/rules/index.md).
+- Every endpoint that needs a token also needs a verified email, except what verifying it needs.
+- Every authorization decision is a Policy, and anything a user may not see answers `404`.
 
 ## Contributing
 

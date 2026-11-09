@@ -80,6 +80,10 @@ return [
             - Only the owner can change their content. Admins can change everything, approve or reject content and manage users.
             - An account can own at most 1000 quotes, authors and categories in total; creating more answers 409.
 
+            ## Moderation
+
+            New and edited quotes, authors and categories are `pending`, at a new `revision`. An admin approves or rejects a pending one with `PUT /{quotes|authors|categories}/{id}/moderation`, sending the `revision` they reviewed. A decision about a revision that was edited since, or about content that isn't pending, answers 409.
+
             ## Requests and responses
 
             Send plain JSON with `Accept: application/json`. Responses follow [JSON:API](https://jsonapi.org).
