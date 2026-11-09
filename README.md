@@ -369,6 +369,22 @@ Every `404` says `Resource not found.`, whether the resource doesn't exist or it
 | `422` | The request body or query didn't pass validation |
 | `429` | Too many requests. The `Retry-After` header says how many seconds to wait. |
 
+### Audit log
+
+Important actions are appended to the `audit_logs` table, with the user who acted (none from the command line), the record they acted on and the time:
+
+| Event | When |
+| --- | --- |
+| `quote.created`, `author.created`, `category.created` | Content is created |
+| `quote.edited`, … | Its content changes (with the new `revision` and the names of the changed attributes) |
+| `quote.approved`, `quote.rejected`, … | An admin moderates it (with the revision, and the rejection reason) |
+| `quote.moderation_reset`, … | An edit sends approved or rejected content back to pending |
+| `quote.deleted`, … | Content is deleted permanently |
+| `user.deleted` | An account is deleted, by its user or an admin (once, not for each piece of its content) |
+| `user.promoted`, `user.demoted` | The admin flag changes |
+
+The log keeps names and statuses, never attribute values, request bodies, passwords or tokens. It is written by model observers (`ContentAuditObserver`, `UserAuditObserver`), can't be changed or deleted through the application, and isn't exposed by the API.
+
 ### Security headers
 
 Every response, errors included, has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. Every response but the HTML docs page also has `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, so JSON opened in a browser can't load or run anything. Over HTTPS, `Strict-Transport-Security: max-age=31536000` keeps browsers on HTTPS. There is no `Permissions-Policy`: the CSP already stops the scripts that would use those browser features.

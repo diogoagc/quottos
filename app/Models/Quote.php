@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Enums\ModerationStatus;
 use App\Models\Concerns\HasCreator;
 use App\Models\Concerns\HasModeration;
+use App\Observers\ContentAuditObserver;
 use Database\Factories\QuoteFactory;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  */
+#[ObservedBy(ContentAuditObserver::class)]
 #[UseFactory(QuoteFactory::class)]
 final class Quote extends Model
 {

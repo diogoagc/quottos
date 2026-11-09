@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Observers\UserAuditObserver;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,6 +21,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $email_verified_at
  * @property Carbon|null $deleted_at
  */
+#[ObservedBy(UserAuditObserver::class)]
 #[UseFactory(UserFactory::class)]
 class User extends Authenticatable implements MustVerifyEmail
 {

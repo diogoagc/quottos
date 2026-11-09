@@ -13,3 +13,6 @@ Records a user owns use the `HasCreator` concern (`created_by` filled from the l
 
 ## Soft deletes only for deleted accounts
 `User`, `Quote`, `Author` and `Category` use `SoftDeletes`, but only `UserService::delete()` soft deletes: it stamps the account's content with the user's own `deleted_at` so `restore()` brings back exactly that content. Deleting a single quote, author or category is permanent (`forceDelete()`).
+
+## Audit through observers, not in services
+Important actions are audited by model observers (`ContentAuditObserver` on quotes, authors and categories, `UserAuditObserver` on users, attached with `#[ObservedBy]`) through `AuditLog::record($event, $subject, $properties)`. Controllers and services never write audit entries. Properties hold names and statuses, never attribute values or secrets. `AuditLog` and `ModerationTransition` are append-only.

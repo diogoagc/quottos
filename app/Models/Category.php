@@ -6,7 +6,9 @@ use App\Enums\ModerationStatus;
 use App\Models\Concerns\HasCreator;
 use App\Models\Concerns\HasModeration;
 use App\Models\Concerns\HasUniqueSlug;
+use App\Observers\ContentAuditObserver;
 use Database\Factories\CategoryFactory;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -29,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
  */
+#[ObservedBy(ContentAuditObserver::class)]
 #[UseFactory(CategoryFactory::class)]
 final class Category extends Model
 {
