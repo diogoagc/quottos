@@ -33,10 +33,12 @@ final class AuthorController extends Controller
 
     /**
      * Create an author.
+     *
+     * An account can own at most 1000 quotes, authors and categories together: past that, creating one answers 409.
      */
     public function store(StoreAuthorRequest $request): AuthorResource
     {
-        $author = $this->authorService->create($request->payload());
+        $author = $this->authorService->create($request->user(), $request->payload());
 
         /** @status 201 */
         return new AuthorResource($author);

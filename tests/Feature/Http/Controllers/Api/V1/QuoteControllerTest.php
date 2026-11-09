@@ -395,6 +395,47 @@ describe('store', function () {
         $this->assertDatabaseEmpty('quotes');
     });
 
+    it('creates the 1000th record of a user who owns 999 quotes, authors and categories', function () {
+        $user = actingAsUser();
+        ownContent($user, authors: 250, categories: 150, quotes: 599);
+
+        $response = $this->postJson(route('quotes.store'), [
+            'content' => 'To be, or not to be.',
+            'author_id' => Author::query()->ownedBy($user)->value('id'),
+        ]);
+
+        $response->assertCreated();
+        expect($user->ownedContentCount())->toBe(1000);
+    });
+
+    it('returns 409 for a 1001st record, and creates nothing', function () {
+        $user = actingAsUser();
+        ownContent($user, authors: 250, categories: 150, quotes: 600);
+
+        $response = $this->postJson(route('quotes.store'), [
+            'content' => 'To be, or not to be.',
+            'author_id' => Author::query()->ownedBy($user)->value('id'),
+        ]);
+
+        $response->assertConflict()->assertJsonPath(
+            'errors.0.detail',
+            'An account can own at most 1000 quotes, authors and categories in total. Delete some before creating more.',
+        );
+        expect($user->ownedContentCount())->toBe(1000);
+    });
+
+    it('applies the quota to admins too', function () {
+        $admin = actingAsAdmin();
+        ownContent($admin, authors: 1, quotes: 999);
+
+        $response = $this->postJson(route('quotes.store'), [
+            'content' => 'To be, or not to be.',
+            'author_id' => Author::query()->ownedBy($admin)->value('id'),
+        ]);
+
+        $response->assertConflict();
+    });
+
     it('returns 422 when the content and author are missing', function () {
         actingAsUser();
 

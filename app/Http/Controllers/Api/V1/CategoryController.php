@@ -33,10 +33,12 @@ final class CategoryController extends Controller
 
     /**
      * Create a category.
+     *
+     * An account can own at most 1000 quotes, authors and categories together: past that, creating one answers 409.
      */
     public function store(StoreCategoryRequest $request): CategoryResource
     {
-        $category = $this->categoryService->create($request->payload());
+        $category = $this->categoryService->create($request->user(), $request->payload());
 
         /** @status 201 */
         return new CategoryResource($category);

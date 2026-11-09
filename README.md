@@ -232,6 +232,10 @@ Every path starts with `/api/v1`. **Public** needs no token. **Account** needs a
 
 On quotes, authors, categories and users, `PUT` works wherever `PATCH` does. Only their owner can change their quotes, authors and categories. Admins can see and change everything.
 
+### Content quota
+
+An account can own at most **1000 quotes, authors and categories in total**, for example 600 quotes, 250 authors and 150 categories. Admins too: the quota is about what an account keeps, whoever owns it. Creating a quote, an author or a category past it answers `409`, until the account deletes some of its content. This is a cap on stored content, not a rate limit: the rate limits below apply on top of it.
+
 ### Deleting
 
 - Deleting a quote, author or category is **permanent**. An author or category that a quote still uses can't be deleted (`409`).
@@ -347,7 +351,7 @@ Every `404` says `Resource not found.`, whether the resource doesn't exist or it
 | `401` | The token is missing or invalid |
 | `403` | You can't do this: your email address isn't verified yet, a verification link is invalid, or you're changing someone else's published quote or calling an admin-only endpoint |
 | `404` | It doesn't exist, or you may not see it: another user's author or category, or another user's quote that isn't published |
-| `409` | It conflicts with other data: deleting an author or category a quote still uses, demoting or deleting the last admin, or moderating a resource that was edited since the reviewed revision or isn't pending |
+| `409` | It conflicts with other data: creating content past the 1000-record quota, deleting an author or category a quote still uses, demoting or deleting the last admin, or moderating a resource that was edited since the reviewed revision or isn't pending |
 | `422` | The request body or query didn't pass validation |
 | `429` | Too many requests. The `Retry-After` header says how many seconds to wait. |
 

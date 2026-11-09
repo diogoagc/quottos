@@ -6,6 +6,7 @@ use App\Dtos\Moderation\UpdateModerationDto;
 use App\Dtos\Quote\StoreQuoteDto;
 use App\Dtos\Quote\UpdateQuoteDto;
 use App\Enums\ModerationStatus;
+use App\Exceptions\ContentQuotaExceededException;
 use App\Exceptions\ModerationConflictException;
 use App\Models\Quote;
 use App\Models\User;
@@ -77,9 +78,23 @@ final class QuoteService
             ->firstOrFail();
     }
 
-    public function create(StoreQuoteDto $payload): Quote
+    /**
+     * Create a quote for the owner, the logged-in user (`HasCreator` makes them its creator).
+     *
+     * The owner's row is locked before their content is counted, so two requests can't both pass the content quota
+     * and end above it.
+     *
+     * @throws ContentQuotaExceededException
+     */
+    public function create(User $owner, StoreQuoteDto $payload): Quote
     {
-        $quote = DB::transaction(function () use ($payload): Quote {
+        $quote = DB::transaction(function () use ($owner, $payload): Quote {
+            User::query()->whereKey($owner->getKey())->lockForUpdate()->first();
+
+            if ($owner->hasReachedContentQuota()) {
+                throw ContentQuotaExceededException::reached();
+            }
+
             $quote = Quote::query()->create($payload->toArray());
 
             $quote->categories()->sync($payload->categories);

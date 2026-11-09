@@ -238,6 +238,29 @@ describe('store', function () {
         $this->assertDatabaseEmpty('categories');
     });
 
+    it('creates the 1000th record of a user who owns 999 quotes, authors and categories', function () {
+        $user = actingAsUser();
+        ownContent($user, authors: 250, categories: 149, quotes: 600);
+
+        $response = $this->postJson(route('categories.store'), ['name' => 'Science Fiction']);
+
+        $response->assertCreated();
+        expect($user->ownedContentCount())->toBe(1000);
+    });
+
+    it('returns 409 for a 1001st record, and creates nothing', function () {
+        $user = actingAsUser();
+        ownContent($user, authors: 250, categories: 150, quotes: 600);
+
+        $response = $this->postJson(route('categories.store'), ['name' => 'Science Fiction']);
+
+        $response->assertConflict()->assertJsonPath(
+            'errors.0.detail',
+            'An account can own at most 1000 quotes, authors and categories in total. Delete some before creating more.',
+        );
+        $this->assertDatabaseMissing('categories', ['name' => 'Science Fiction']);
+    });
+
     it('creates a category owned by the user', function () {
         $user = actingAsUser();
 

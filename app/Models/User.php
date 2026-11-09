@@ -26,6 +26,11 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasApiTokens, HasFactory, HasUuids, Notifiable, SoftDeletes;
 
     /**
+     * The most quotes, authors and categories, all together, that one account may own.
+     */
+    public const int CONTENT_QUOTA = 1000;
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var list<string>
@@ -72,5 +77,23 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isAdmin(): bool
     {
         return $this->is_admin;
+    }
+
+    /**
+     * Count the quotes, authors and categories the user owns, together. Content of a deleted account isn't counted.
+     */
+    public function ownedContentCount(): int
+    {
+        return Quote::query()->ownedBy($this)->count()
+            + Author::query()->ownedBy($this)->count()
+            + Category::query()->ownedBy($this)->count();
+    }
+
+    /**
+     * Determine whether the user owns as many quotes, authors and categories as an account may, admins included.
+     */
+    public function hasReachedContentQuota(): bool
+    {
+        return $this->ownedContentCount() >= self::CONTENT_QUOTA;
     }
 }

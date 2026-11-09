@@ -15,7 +15,7 @@ describe('create', function () {
         $user = actingAsUser();
         Author::factory()->for($user, 'creator')->create(['name' => 'Albert Einstein']);
 
-        $create = fn (): Author => app(AuthorService::class)->create(new StoreAuthorDto(name: 'albert einstein'));
+        $create = fn (): Author => app(AuthorService::class)->create($user, new StoreAuthorDto(name: 'albert einstein'));
 
         expect($create)->toThrow(function (ValidationException $exception) {
             expect($exception->errors())->toBe(['name' => ['The name has already been taken.']]);

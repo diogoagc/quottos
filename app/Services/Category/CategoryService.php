@@ -6,6 +6,7 @@ use App\Dtos\Category\StoreCategoryDto;
 use App\Dtos\Category\UpdateCategoryDto;
 use App\Dtos\Moderation\UpdateModerationDto;
 use App\Enums\ModerationStatus;
+use App\Exceptions\ContentQuotaExceededException;
 use App\Exceptions\ModerationConflictException;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Category;
@@ -61,12 +62,26 @@ final class CategoryService
     }
 
     /**
+     * Create a category for the owner, the logged-in user (`HasCreator` makes them its creator).
+     *
+     * The owner's row is locked before their content is counted, so two requests can't both pass the content quota
+     * and end above it.
+     *
+     * @throws ContentQuotaExceededException
      * @throws ValidationException
      */
-    public function create(StoreCategoryDto $payload): Category
+    public function create(User $owner, StoreCategoryDto $payload): Category
     {
         try {
-            return Category::query()->create($payload->toArray());
+            return DB::transaction(function () use ($owner, $payload): Category {
+                User::query()->whereKey($owner->getKey())->lockForUpdate()->first();
+
+                if ($owner->hasReachedContentQuota()) {
+                    throw ContentQuotaExceededException::reached();
+                }
+
+                return Category::query()->create($payload->toArray());
+            });
         } catch (UniqueConstraintViolationException) {
             throw $this->nameTaken();
         }

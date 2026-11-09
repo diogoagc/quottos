@@ -78,6 +78,7 @@ return [
             - Users see their own quotes whatever their status, and the published quotes of others.
             - Authors and categories are private to the user who created them.
             - Only the owner can change their content. Admins can change everything, approve or reject content and manage users.
+            - An account can own at most 1000 quotes, authors and categories in total; creating more answers 409.
 
             ## Requests and responses
 

@@ -1,7 +1,11 @@
 <?php
 
+use App\Models\Author;
+use App\Models\Category;
+use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\Assert as PHPUnit;
@@ -99,6 +103,26 @@ function actingAsUnverifiedUser(): User
 function verificationUrl(User $user): string
 {
     return call_user_func(VerifyEmail::$createUrlCallback, $user);
+}
+
+/**
+ * Give the user this many authors, categories and quotes, quickly: without model events (and so without a moderation
+ * history), with numbered names, and with every quote by the user's first author.
+ */
+function ownContent(User $user, int $authors = 0, int $categories = 0, int $quotes = 0): void
+{
+    $authorIds = Author::factory()->count($authors)->for($user, 'creator')
+        ->sequence(fn (Sequence $sequence): array => ['name' => "Author {$sequence->index}", 'slug' => "author-{$sequence->index}"])
+        ->createQuietly()
+        ->modelKeys();
+
+    Category::factory()->count($categories)->for($user, 'creator')
+        ->sequence(fn (Sequence $sequence): array => ['name' => "Category {$sequence->index}", 'slug' => "category-{$sequence->index}"])
+        ->createQuietly();
+
+    Quote::factory()->count($quotes)->for($user, 'creator')
+        ->state(['author_id' => $authorIds[0] ?? null])
+        ->createQuietly();
 }
 
 /**

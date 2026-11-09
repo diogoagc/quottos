@@ -15,7 +15,7 @@ describe('create', function () {
         $user = actingAsUser();
         Category::factory()->for($user, 'creator')->create(['name' => 'Physics']);
 
-        $create = fn (): Category => app(CategoryService::class)->create(new StoreCategoryDto(name: 'physics'));
+        $create = fn (): Category => app(CategoryService::class)->create($user, new StoreCategoryDto(name: 'physics'));
 
         expect($create)->toThrow(function (ValidationException $exception) {
             expect($exception->errors())->toBe(['name' => ['The name has already been taken.']]);

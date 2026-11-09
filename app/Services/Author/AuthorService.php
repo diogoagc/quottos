@@ -6,6 +6,7 @@ use App\Dtos\Author\StoreAuthorDto;
 use App\Dtos\Author\UpdateAuthorDto;
 use App\Dtos\Moderation\UpdateModerationDto;
 use App\Enums\ModerationStatus;
+use App\Exceptions\ContentQuotaExceededException;
 use App\Exceptions\ModerationConflictException;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Author;
@@ -61,12 +62,26 @@ final class AuthorService
     }
 
     /**
+     * Create an author for the owner, the logged-in user (`HasCreator` makes them its creator).
+     *
+     * The owner's row is locked before their content is counted, so two requests can't both pass the content quota
+     * and end above it.
+     *
+     * @throws ContentQuotaExceededException
      * @throws ValidationException
      */
-    public function create(StoreAuthorDto $payload): Author
+    public function create(User $owner, StoreAuthorDto $payload): Author
     {
         try {
-            return Author::query()->create($payload->toArray());
+            return DB::transaction(function () use ($owner, $payload): Author {
+                User::query()->whereKey($owner->getKey())->lockForUpdate()->first();
+
+                if ($owner->hasReachedContentQuota()) {
+                    throw ContentQuotaExceededException::reached();
+                }
+
+                return Author::query()->create($payload->toArray());
+            });
         } catch (UniqueConstraintViolationException) {
             throw $this->nameTaken();
         }

@@ -35,11 +35,12 @@ final class QuoteController extends Controller
     /**
      * Create a quote.
      *
-     * The author and the categories must belong to the user.
+     * The author and the categories must belong to the user. An account can own at most 1000 quotes, authors and
+     * categories together: past that, creating one answers 409.
      */
     public function store(StoreQuoteRequest $request): QuoteResource
     {
-        $quote = $this->quoteService->create($request->payload());
+        $quote = $this->quoteService->create($request->user(), $request->payload());
 
         /** @status 201 */
         return new QuoteResource($quote);
