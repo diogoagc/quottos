@@ -49,5 +49,13 @@ jobs:
       - name: Larastan
         run: composer analyse
 
+      - name: Analyze the API documentation
+        run: php artisan scramble:analyze --fail-on-empty
+
+      - name: Export the OpenAPI document
+        run: |
+          php artisan scramble:export --path=storage/app/openapi.json
+          jq -e '(.openapi | startswith("3.1.")) and (.info.title | length > 0) and (.paths | length > 0)' storage/app/openapi.json
+
       - name: Pest
         run: php artisan test

@@ -129,6 +129,12 @@ Check the installed packages against the security advisories. CI runs it too, an
 composer audit
 ```
 
+Check that Scramble generates the API documentation without errors, then export the OpenAPI document. CI runs both, checks that the export is an OpenAPI 3.1 document with paths, and the test suite checks that its references all resolve.
+```bash
+php artisan scramble:analyze --fail-on-empty
+php artisan scramble:export --path=storage/app/openapi.json
+```
+
 ## API
 
 The API lives under `/api/v1` and answers in [JSON:API](https://jsonapi.org/) (`application/vnd.api+json`).

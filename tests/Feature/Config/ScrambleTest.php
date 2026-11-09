@@ -68,3 +68,40 @@ it('documents the page parameter of every list', function () {
         expect(collect($response->json("paths.{$path}.get.parameters"))->pluck('name'))->toContain('page');
     }
 });
+
+it('generates an OpenAPI 3.1 document whose references all resolve and whose operations are complete', function () {
+    $document = $this->getJson(route('scramble.docs.document'))->assertOk()->json();
+
+    $references = [];
+    array_walk_recursive($document, function (mixed $value, int|string $key) use (&$references): void {
+        if ($key === '$ref') {
+            $references[] = $value;
+        }
+    });
+
+    $resolves = function (string $reference) use ($document): bool {
+        $target = $document;
+
+        foreach (explode('/', Str::after($reference, '#/')) as $segment) {
+            $segment = str_replace(['~1', '~0'], ['/', '~'], $segment);
+
+            if (! is_array($target) || ! array_key_exists($segment, $target)) {
+                return false;
+            }
+
+            $target = $target[$segment];
+        }
+
+        return true;
+    };
+
+    $operations = collect($document['paths'])
+        ->flatMap(fn (array $path): array => array_values(Arr::only($path, ['get', 'post', 'put', 'patch', 'delete'])));
+
+    expect($document['openapi'])->toStartWith('3.1.')
+        ->and($document['info'])->toHaveKeys(['title', 'version'])
+        ->and($references)->not->toBeEmpty()
+        ->and(collect($references)->reject($resolves)->values()->all())->toBe([])
+        ->and($operations->reject(fn (array $operation): bool => filled($operation['summary'] ?? null) && filled($operation['responses'] ?? null))->all())->toBe([])
+        ->and($operations->pluck('operationId')->duplicates()->all())->toBe([]);
+});
