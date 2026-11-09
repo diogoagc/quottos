@@ -385,6 +385,22 @@ Important actions are appended to the `audit_logs` table, with the user who acte
 
 The log keeps names and statuses, never attribute values, request bodies, passwords or tokens. It is written by model observers (`ContentAuditObserver`, `UserAuditObserver`), can't be changed or deleted through the application, and isn't exposed by the API.
 
+### Usage log
+
+Every request to `/api/v1`, unknown routes, `401`s and `429`s included, adds a row to `api_request_logs` for usage statistics:
+
+| Column | Example |
+| --- | --- |
+| `user_id` | The user of the token, or `null` for a guest (a token sent to the random quote counts) |
+| `method` | `GET` |
+| `route_name` | `quotes.show`, or `null` for an unknown route |
+| `route_pattern` | `/api/v1/quotes/{quote}`: the pattern, never the URL with its ids, so requests to one endpoint add up |
+| `status_code` | `200`. Below `400` is a success |
+| `duration_ms` | `12` |
+| `created_at` | When it was answered |
+
+Nothing else is kept: no body, header, query string, token or IP. The `LogApiRequests` middleware writes the row after the response has been sent, so it doesn't slow the response down, and a row that can't be written is reported without failing the request. There are no statistics endpoints yet.
+
 ### Security headers
 
 Every response, errors included, has `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. Every response but the HTML docs page also has `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, so JSON opened in a browser can't load or run anything. Over HTTPS, `Strict-Transport-Security: max-age=31536000` keeps browsers on HTTPS. There is no `Permissions-Policy`: the CSP already stops the scripts that would use those browser features.

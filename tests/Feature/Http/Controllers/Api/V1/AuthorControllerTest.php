@@ -118,7 +118,7 @@ describe('index', function () {
         $response = $this->getJson(route('authors.index', ['include' => 'quotes,creator']));
 
         $response->assertOk()->assertJsonCount(3, 'data');
-        expect(DB::getQueryLog())->toHaveCount(4);
+        expect(collect(DB::getQueryLog())->filter(fn (array $query): bool => str_starts_with($query['query'], 'select')))->toHaveCount(4);
     });
 
     it('returns 400 when the query asks for something that is not allowed', function (array $query) {

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\EnsureEmailIsVerified;
+use App\Http\Middleware\LogApiRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -25,6 +26,11 @@ return Application::configure(basePath: dirname(__DIR__))
          * Global, so every response gets the security headers: unknown routes and errors included.
          */
         $middleware->append(AddSecurityHeaders::class);
+
+        /**
+         * Global, so every `/api/v1` request is logged: unknown routes, 401s and 429s included.
+         */
+        $middleware->append(LogApiRequests::class);
 
         /**
          * The app has no login page, so `auth:sanctum` answers guests with a 401 instead of redirecting them to a

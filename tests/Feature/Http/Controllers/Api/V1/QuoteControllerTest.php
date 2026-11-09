@@ -181,7 +181,7 @@ describe('index', function () {
         $response = $this->getJson(route('quotes.index', ['include' => 'author,categories,creator']));
 
         $response->assertOk()->assertJsonCount(9, 'included');
-        expect(DB::getQueryLog())->toHaveCount(5);
+        expect(collect(DB::getQueryLog())->filter(fn (array $query): bool => str_starts_with($query['query'], 'select')))->toHaveCount(5);
     });
 
     it('applies sparse fieldsets to an included relationship', function () {
