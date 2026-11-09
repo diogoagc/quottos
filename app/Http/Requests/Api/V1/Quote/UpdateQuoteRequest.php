@@ -34,7 +34,7 @@ final class UpdateQuoteRequest extends FormRequest
         $ownerId = $this->quote()->created_by;
 
         return [
-            'content' => ['sometimes', 'string'],
+            'content' => ['sometimes', 'string', 'max:1000'],
             'author_id' => [
                 'sometimes',
                 'uuid',

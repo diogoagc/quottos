@@ -4,6 +4,7 @@ use App\Models\Author;
 use App\Models\Category;
 use App\Models\Quote;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 it('returns a published quote with its author and categories to a guest', function () {
     $this->travelTo('2026-01-01 10:00:00');
@@ -52,12 +53,11 @@ it('never returns a quote that is not published, to a guest or to its own creato
     'creator' => true,
 ]);
 
-it('returns a quote from the requested category', function () {
-    $category = Category::factory()->approved()->create();
-    $quote = Quote::factory()->published()->hasAttached($category)->create();
-    Quote::factory()->published()->hasAttached(Category::factory()->approved())->create();
+it('returns a published quote to a logged-in user too', function () {
+    actingAsUser();
+    $quote = Quote::factory()->published()->create();
 
-    $response = $this->getJson(route('quotes.random', ['filter' => ['category' => $category->id]]));
+    $response = $this->getJson(route('quotes.random'));
 
     $response->assertOk()->assertJsonPath('data.id', (string) $quote->id);
 });
@@ -68,29 +68,24 @@ it('returns 404 when there are no quotes', function () {
     $response->assertNotFound();
 });
 
-it('returns 404 when no quote is in the requested category', function () {
-    $emptyCategory = Category::factory()->create();
-    Quote::factory()->hasAttached(Category::factory())->create();
+it('returns 400 when a filter is sent, whoever asks', function (array $filter, bool $loggedIn) {
+    if ($loggedIn) {
+        actingAsUser();
+    }
+    $category = Category::factory()->approved()->create();
+    Quote::factory()->published()->hasAttached($category)->create();
 
-    $response = $this->getJson(route('quotes.random', ['filter' => ['category' => $emptyCategory->id]]));
-
-    $response->assertNotFound();
-});
-
-it('returns 422 when the category is not a UUID', function () {
-    $response = $this->getJson(route('quotes.random', ['filter' => ['category' => 'abc']]));
-
-    $response->assertUnprocessable()
-        ->assertJsonApiValidationErrors(['filter.category' => 'The filter.category field must be a valid UUID.']);
-});
-
-it('returns 400 when the query asks for a filter that is not allowed', function () {
-    $author = Author::factory()->create();
-
-    $response = $this->getJson(route('quotes.random', ['filter' => ['author' => $author->id]]));
+    $response = $this->getJson(route('quotes.random', ['filter' => $filter]));
 
     $response->assertBadRequest();
-});
+})->with([
+    'category' => [['category' => (string) Str::uuid7()]],
+    'author' => [['author' => (string) Str::uuid7()]],
+    'status' => [['status' => 'pending']],
+])->with([
+    'guest' => false,
+    'user' => true,
+]);
 
 it('returns 429 after 60 requests in a minute from the same guest', function () {
     Quote::factory()->create();

@@ -28,7 +28,7 @@ final class StoreQuoteRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'content' => ['required', 'string'],
+            'content' => ['required', 'string', 'max:1000'],
             'author_id' => [
                 'required',
                 'uuid',

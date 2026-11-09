@@ -37,6 +37,8 @@ final class IndexQuoteRequest extends FormRequest
             'filter.author' => ['sometimes', 'uuid'],
             /** Keep the quotes in this category id. */
             'filter.category' => ['sometimes', 'uuid'],
+            /** Keep the quotes created by this user id. */
+            'filter.creator' => ['sometimes', 'uuid'],
             /** `1` keeps only your own quotes. Also takes `true`/`false`. */
             'filter.mine' => ['sometimes', 'in:0,1,true,false'],
             /** Keep the quotes with this moderation status: `pending`, `approved` or `rejected`. */

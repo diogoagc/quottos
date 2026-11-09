@@ -196,7 +196,7 @@ Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any
 | `PUT` | `/auth/password` | Token | Change your password (needs the current one) |
 | `GET` | `/quotes/random` | Public | Get a random published quote, with its author and categories |
 | `GET` | `/quotes` | Token | List your quotes and the published ones |
-| `POST` | `/quotes` | Token | Create a quote with one of your authors and categories |
+| `POST` | `/quotes` | Token | Create a quote (at most 1000 characters) with one of your authors and categories |
 | `GET` | `/quotes/{id}` | Token | Show your quote or a published one |
 | `PATCH` | `/quotes/{id}` | Owner | Update your quote |
 | `DELETE` | `/quotes/{id}` | Owner | Delete your quote |
@@ -265,10 +265,10 @@ GET /api/v1/quotes?filter[status]=approved&sort=-created_at&include=author,categ
 
 | Endpoint | Filters | Sorts | Includes |
 | --- | --- | --- | --- |
-| `GET /quotes` | `author`, `category` (ids), `search` (text in the quote), `mine`, `status` | `created_at`, `content` | `author`, `categories`, `creator` |
+| `GET /quotes` | `author`, `category`, `creator` (ids), `search` (text in the quote), `mine`, `status` | `created_at`, `content` | `author`, `categories`, `creator` |
 | `GET /authors`<br>`GET /categories` | `name` (partial match), `mine`, `status` | `created_at`, `name` | `quotes`, `creator` |
 | `GET /users` | `name`, `email` (partial match), `admin` | `created_at`, `name`, `email` | |
-| `GET /quotes/random` | `category` (id) | | Always has the author and categories |
+| `GET /quotes/random` | None: any filter answers `400` | | Always has the author and categories |
 
 A filter that isn't in this table answers `400`. So does a sort or include that isn't listed, on the endpoints that list some.
 

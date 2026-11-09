@@ -15,6 +15,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\AllowedInclude;
+use Spatie\QueryBuilder\Exceptions\InvalidFilterQuery;
 use Spatie\QueryBuilder\QueryBuilder;
 
 final class QuoteService
@@ -23,7 +24,7 @@ final class QuoteService
      * Paginate quotes using the request's `filter`, `sort` and `include` query parameters.
      *
      * - Scope: users list their own quotes and the published ones, and admins every quote. `filter[mine]` narrows to the user's own.
-     * - Filters: `author` and `category` (ids), `mine` (0/1, the user's quotes), `status` (moderation status), and `search` (partial match on the content, commas included).
+     * - Filters: `author`, `category` and `creator` (ids), `mine` (0/1, the user's quotes), `status` (moderation status), and `search` (partial match on the content, commas included).
      * - Sorts: `created_at` and `content`. Newest first by default.
      * - Includes: `author`, `categories` and `creator`. They are eager loaded, so the resource never loads them one quote at a time.
      *
@@ -35,6 +36,7 @@ final class QuoteService
             ->allowedFilters(
                 AllowedFilter::exact('author', 'author_id'),
                 AllowedFilter::exact('category', 'categories.id'),
+                AllowedFilter::exact('creator', 'created_by'),
                 AllowedFilter::callback('mine', function (Builder $query, mixed $value) use ($user): Builder {
                     /** @var Builder<Quote> $query */
                     return $query->when(
@@ -57,18 +59,19 @@ final class QuoteService
     }
 
     /**
-     * Pick one published quote at random using the request's `filter` query parameter.
+     * Pick one published quote at random.
      *
      * - Scope: only published quotes, whose author and categories are approved too, are picked.
-     * - Filters: `category` (id) narrows the pick to the quotes in that category.
+     * - Filters: none. Query Builder is given an empty list, so any `filter[…]` answers 400 like an unknown filter.
      * - The author and categories are eager loaded, so the resource can always include them.
      *
-     * @throws ModelNotFoundException<Quote> when no quote matches.
+     * @throws ModelNotFoundException<Quote> when no quote is published.
+     * @throws InvalidFilterQuery when the request sends a filter.
      */
     public function random(): Quote
     {
         return QueryBuilder::for(Quote::query()->published())
-            ->allowedFilters(AllowedFilter::exact('category', 'categories.id'))
+            ->allowedFilters()
             ->with(['author', 'categories'])
             ->inRandomOrder()
             ->firstOrFail();

@@ -90,6 +90,28 @@ describe('index', function () {
         $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
     });
 
+    it('filters quotes by creator', function () {
+        actingAsUser();
+        $creator = User::factory()->create();
+        $quote = Quote::factory()->for($creator, 'creator')->published()->create();
+        Quote::factory()->published()->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['creator' => $creator->id]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
+    });
+
+    it('only finds the published quotes of another creator', function () {
+        actingAsUser();
+        $creator = User::factory()->create();
+        $published = Quote::factory()->for($creator, 'creator')->published()->create();
+        Quote::factory()->for($creator, 'creator')->create();
+
+        $response = $this->getJson(route('quotes.index', ['filter' => ['creator' => $creator->id]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [(string) $published->id]);
+    });
+
     it('returns only the quotes the user created when mine is 1', function () {
         $user = actingAsUser();
         $quote = Quote::factory()->for($user, 'creator')->create();
@@ -205,6 +227,7 @@ describe('index', function () {
         'page that is not an integer' => [['page' => 'abc'], 'page', 'The page field must be an integer.'],
         'author that is not a UUID' => [['filter' => ['author' => 'abc']], 'filter.author', 'The filter.author field must be a valid UUID.'],
         'category that is not a UUID' => [['filter' => ['category' => 'abc']], 'filter.category', 'The filter.category field must be a valid UUID.'],
+        'creator that is not a UUID' => [['filter' => ['creator' => 'abc']], 'filter.creator', 'The filter.creator field must be a valid UUID.'],
         'mine that is not a boolean' => [['filter' => ['mine' => 'maybe']], 'filter.mine', 'The selected filter.mine is invalid.'],
         'status that is unknown' => [['filter' => ['status' => 'validated']], 'filter.status', 'The selected filter.status is invalid.'],
         'search longer than 255 characters' => [['filter' => ['search' => str_repeat('a', 256)]], 'filter.search', 'The filter.search field must not be greater than 255 characters.'],
@@ -349,6 +372,27 @@ describe('store', function () {
             'created_by' => $user->id,
         ]);
         $this->assertDatabaseHas('category_quote', ['category_id' => $category->id]);
+    });
+
+    it('accepts content of up to 1000 characters', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+
+        $response = $this->postJson(route('quotes.store'), ['content' => str_repeat('a', 1000), 'author_id' => $author->id]);
+
+        $response->assertCreated();
+        expect(Quote::query()->sole()->content)->toHaveLength(1000);
+    });
+
+    it('returns 422 when the content is longer than 1000 characters', function () {
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+
+        $response = $this->postJson(route('quotes.store'), ['content' => str_repeat('a', 1001), 'author_id' => $author->id]);
+
+        $response->assertUnprocessable()
+            ->assertJsonApiValidationErrors(['content' => 'The content field must not be greater than 1000 characters.']);
+        $this->assertDatabaseEmpty('quotes');
     });
 
     it('returns 422 when the content and author are missing', function () {
@@ -607,6 +651,27 @@ describe('update', function () {
 
         $response->assertUnprocessable()
             ->assertJsonApiValidationErrors(['author_id' => 'The selected author id is invalid.']);
+    });
+
+    it('accepts new content of up to 1000 characters', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create();
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['content' => str_repeat('a', 1000)]);
+
+        $response->assertOk();
+        expect($quote->fresh()->content)->toHaveLength(1000);
+    });
+
+    it('returns 422 when the new content is longer than 1000 characters', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->create(['content' => 'To be.']);
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['content' => str_repeat('a', 1001)]);
+
+        $response->assertUnprocessable()
+            ->assertJsonApiValidationErrors(['content' => 'The content field must not be greater than 1000 characters.']);
+        expect($quote->fresh()->content)->toBe('To be.');
     });
 });
 

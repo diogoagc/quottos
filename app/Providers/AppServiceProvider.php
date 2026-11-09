@@ -16,6 +16,7 @@ use Dedoc\Scramble\Support\Generator\Types\ArrayType;
 use Dedoc\Scramble\Support\Generator\Types\IntegerType;
 use Dedoc\Scramble\Support\Generator\Types\ObjectType;
 use Dedoc\Scramble\Support\Generator\Types\StringType;
+use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
@@ -73,16 +74,20 @@ class AppServiceProvider extends ServiceProvider
      * Add the responses Scramble can't infer to an operation, and move the fields of a DELETE into its body.
      *
      * - Every API route is rate limited, so every operation can answer 429.
-     * - A list that takes `filter[…]` or `sort` answers 400 for a name its Query Builder doesn't allow.
+     * - A list that takes `filter[…]` or `sort` answers 400 for a name its Query Builder doesn't allow, and so does
+     *   the random quote, which allows no filter at all.
      * - Scramble documents the fields of a DELETE as query parameters, but `DELETE /auth/user` reads the password from
      *   the JSON body, which keeps it out of URLs and logs.
      */
-    protected function documentOperation(Operation $operation): void
+    protected function documentOperation(Operation $operation, RouteInfo $routeInfo): void
     {
         $queryParameters = collect($operation->parameters)
             ->filter(fn (mixed $parameter): bool => $parameter instanceof Parameter && $parameter->in === 'query');
 
-        if ($queryParameters->contains(fn (Parameter $parameter): bool => $parameter->name === 'sort' || Str::startsWith($parameter->name, 'filter['))) {
+        $checksQueryBuilderNames = $routeInfo->route->getName() === 'quotes.random'
+            || $queryParameters->contains(fn (Parameter $parameter): bool => $parameter->name === 'sort' || Str::startsWith($parameter->name, 'filter['));
+
+        if ($checksQueryBuilderNames) {
             $operation->addResponse(Response::make(400)
                 ->setDescription('The query asks for a filter, sort or include that isn\'t allowed.'));
         }
