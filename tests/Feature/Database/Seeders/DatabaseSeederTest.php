@@ -19,3 +19,10 @@ it('seeds authors, categories and quotes', function () {
     expect(Category::query()->exists())->toBeTrue();
     expect(Quote::query()->exists())->toBeTrue();
 });
+
+it('seeds published quotes, so a guest gets a random quote', function () {
+    $this->seed();
+
+    expect(Quote::query()->published()->count())->toBe(15);
+    expect(Quote::query()->published()->has('categories')->exists())->toBeTrue();
+});

@@ -72,7 +72,8 @@ return [
 
             ## Access
 
-            - Any user can read any quote, and a guest can get a random one.
+            - Only published content is public: a quote approved by an admin, with an approved author and approved categories. A guest can get a random published quote.
+            - Users see their own quotes whatever their status, and the published quotes of others.
             - Authors and categories are private to the user who created them.
             - Only the owner can change their content. Admins can change everything, approve or reject content and manage users.
 

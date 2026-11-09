@@ -4,18 +4,22 @@ namespace App\Http\Requests\Api\V1\Quote;
 
 use App\Dtos\Quote\UpdateQuoteDto;
 use App\Models\Quote;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 final class UpdateQuoteRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.
+     *
+     * Returns the policy response, so a quote the user may not see is reported as not found.
      */
-    public function authorize(): bool
+    public function authorize(): Response
     {
-        return $this->user()->can('update', $this->quote());
+        return Gate::inspect('update', $this->quote());
     }
 
     /**

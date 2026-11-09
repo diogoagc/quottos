@@ -44,6 +44,20 @@ class QuoteFactory extends Factory
     }
 
     /**
+     * Indicate that the quote is published: an admin approved it and its new author.
+     *
+     * Categories attached to a published quote must be approved too, e.g. `hasAttached(Category::factory()->approved())`.
+     */
+    public function published(?User $moderator = null): static
+    {
+        return $this->approved($moderator)->state(fn (): array => [
+            'author_id' => fn (array $attributes): AuthorFactory => Author::factory()->approved($moderator)->state([
+                'created_by' => $attributes['created_by'],
+            ]),
+        ]);
+    }
+
+    /**
      * Indicate that an admin rejected the quote, with an optional reason.
      */
     public function rejected(?User $moderator = null, ?string $reason = null): static

@@ -194,10 +194,10 @@ Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any
 | `PATCH` | `/auth/user` | Token | Change your name or email |
 | `DELETE` | `/auth/user` | Token | Delete your account (needs your password) |
 | `PUT` | `/auth/password` | Token | Change your password (needs the current one) |
-| `GET` | `/quotes/random` | Public | Get a random quote, with its author and categories |
-| `GET` | `/quotes` | Token | List everyone's quotes |
+| `GET` | `/quotes/random` | Public | Get a random published quote, with its author and categories |
+| `GET` | `/quotes` | Token | List your quotes and the published ones |
 | `POST` | `/quotes` | Token | Create a quote with one of your authors and categories |
-| `GET` | `/quotes/{id}` | Token | Show a quote |
+| `GET` | `/quotes/{id}` | Token | Show your quote or a published one |
 | `PATCH` | `/quotes/{id}` | Owner | Update your quote |
 | `DELETE` | `/quotes/{id}` | Owner | Delete your quote |
 | `GET` | `/authors`<br>`/categories` | Token | List your authors or categories |
@@ -211,7 +211,15 @@ Every path starts with `/api/v1`. **Public** needs no token, **Token** needs any
 | `PATCH` | `/users/{id}` | Admin | Update a user, including the admin flag |
 | `DELETE` | `/users/{id}` | Admin | Delete a user |
 
-On quotes, authors, categories and users, `PUT` works wherever `PATCH` does. Quotes are public to read, but only their owner can change them. Authors and categories are private: someone else's answer `404`, as if they didn't exist.
+On quotes, authors, categories and users, `PUT` works wherever `PATCH` does. Only their owner can change their quotes, authors and categories. Admins can see and change everything.
+
+### Who sees what
+
+Only approved content is ever shown to someone other than its owner. A quote is **published** when an admin approved it, its author and every one of its categories, since it is always shown with them.
+
+- **Guests** only get a random published quote.
+- **Users** see their own quotes, authors and categories whatever their status, and the published quotes of other users. Someone else's quote that isn't published answers `404`, as if it didn't exist, and so does someone else's author or category, published or not. Changing someone else's published quote answers `403`.
+- **Admins** see everything.
 
 ### Moderation
 
@@ -312,8 +320,8 @@ Every `404` says `Resource not found.`, whether the resource doesn't exist or it
 | --- | --- |
 | `400` | The query asks for a filter, sort or include that isn't allowed |
 | `401` | The token is missing or invalid |
-| `403` | You can't do this: changing someone else's quote, or calling an admin-only endpoint |
-| `404` | It doesn't exist, or it's another user's author or category |
+| `403` | You can't do this: changing someone else's published quote, or calling an admin-only endpoint |
+| `404` | It doesn't exist, or you may not see it: another user's author or category, or another user's quote that isn't published |
 | `409` | It conflicts with other data: deleting an author or category a quote still uses, demoting or deleting the last admin, or moderating a resource that was edited since the reviewed revision or isn't pending |
 | `422` | The request body or query didn't pass validation |
 | `429` | Too many requests. The `Retry-After` header says how many seconds to wait. |

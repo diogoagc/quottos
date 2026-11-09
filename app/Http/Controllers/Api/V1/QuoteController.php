@@ -22,7 +22,8 @@ final class QuoteController extends Controller
     /**
      * List quotes.
      *
-     * Every user's quotes are listed. `filter[mine]=1` keeps only the user's own.
+     * A user gets their own quotes, whatever their status, and the published quotes of other users: approved, with
+     * an approved author and approved categories. An admin gets every quote. `filter[mine]=1` keeps only the user's own.
      */
     public function index(IndexQuoteRequest $request): AnonymousResourceCollection
     {
@@ -46,6 +47,8 @@ final class QuoteController extends Controller
 
     /**
      * Show a quote.
+     *
+     * A user can see their own quotes and the published ones. Any other quote answers 404, as if it didn't exist.
      */
     public function show(Quote $quote): QuoteResource
     {

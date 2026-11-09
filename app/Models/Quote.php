@@ -6,7 +6,9 @@ use App\Enums\ModerationStatus;
 use App\Models\Concerns\HasCreator;
 use App\Models\Concerns\HasModeration;
 use Database\Factories\QuoteFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -60,5 +62,43 @@ final class Quote extends Model
     public function categories(): BelongsToMany
     {
         return $this->belongsToMany(Category::class);
+    }
+
+    /**
+     * Determine whether the quote is published, so anyone may see it (see the `published` scope).
+     */
+    public function isPublished(): bool
+    {
+        return self::query()->whereKey($this->getKey())->published()->exists();
+    }
+
+    /**
+     * Scope published quotes: the quote, its author and every one of its categories are approved.
+     *
+     * A quote is shown with its author and categories, so it is only public when everything it shows is.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function published(Builder $query): void
+    {
+        $query->approved()
+            ->whereHas('author', fn (Builder $author): Builder => $author->approved())
+            ->whereDoesntHave('categories', fn (Builder $category): Builder => $category->whereNot('status', ModerationStatus::Approved));
+    }
+
+    /**
+     * Scope the quotes the user may see: an admin sees every quote, and a user their own and the published ones.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user): void
+    {
+        if ($user->isAdmin()) {
+            return;
+        }
+
+        $query->where(fn (Builder $query): Builder => $query->ownedBy($user)->orWhere(fn (Builder $query): Builder => $query->published()));
     }
 }

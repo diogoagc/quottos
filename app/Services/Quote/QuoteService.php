@@ -22,7 +22,7 @@ final class QuoteService
     /**
      * Paginate quotes using the request's `filter`, `sort` and `include` query parameters.
      *
-     * - Scope: quotes are public, so everyone lists every quote, and `filter[mine]` narrows to the user's own.
+     * - Scope: users list their own quotes and the published ones, and admins every quote. `filter[mine]` narrows to the user's own.
      * - Filters: `author` and `category` (ids), `mine` (0/1, the user's quotes), `status` (moderation status), and `search` (partial match on the content, commas included).
      * - Sorts: `created_at` and `content`. Newest first by default.
      * - Includes: `author`, `categories` and `creator`. They are eager loaded, so the resource never loads them one quote at a time.
@@ -31,7 +31,7 @@ final class QuoteService
      */
     public function paginate(User $user, int $perPage = 15): LengthAwarePaginator
     {
-        return QueryBuilder::for(Quote::class)
+        return QueryBuilder::for(Quote::query()->visibleTo($user))
             ->allowedFilters(
                 AllowedFilter::exact('author', 'author_id'),
                 AllowedFilter::exact('category', 'categories.id'),
@@ -57,8 +57,9 @@ final class QuoteService
     }
 
     /**
-     * Pick one quote at random using the request's `filter` query parameter.
+     * Pick one published quote at random using the request's `filter` query parameter.
      *
+     * - Scope: only published quotes, whose author and categories are approved too, are picked.
      * - Filters: `category` (id) narrows the pick to the quotes in that category.
      * - The author and categories are eager loaded, so the resource can always include them.
      *
@@ -66,7 +67,7 @@ final class QuoteService
      */
     public function random(): Quote
     {
-        return QueryBuilder::for(Quote::class)
+        return QueryBuilder::for(Quote::query()->published())
             ->allowedFilters(AllowedFilter::exact('category', 'categories.id'))
             ->with(['author', 'categories'])
             ->inRandomOrder()

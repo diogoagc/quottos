@@ -16,11 +16,47 @@ describe('index', function () {
 
     it('paginates the quotes', function () {
         actingAsUser();
-        Quote::factory()->count(3)->create();
+        Quote::factory()->count(3)->published()->create();
 
         $response = $this->getJson(route('quotes.index', ['per_page' => 2]));
 
         $response->assertOk()->assertJsonCount(2, 'data');
+    });
+
+    it('lists the user\'s own quotes whatever their status, and only the published quotes of others', function () {
+        $user = actingAsUser();
+        $ownPending = Quote::factory()->for($user, 'creator')->create(['created_at' => now()->subMinutes(1)]);
+        $ownRejected = Quote::factory()->for($user, 'creator')->rejected()->create(['created_at' => now()->subMinutes(2)]);
+        $othersPublished = Quote::factory()->published()->create(['created_at' => now()->subMinutes(3)]);
+        Quote::factory()->create();
+        Quote::factory()->approved()->create();
+        Quote::factory()->rejected()->create();
+
+        $response = $this->getJson(route('quotes.index'));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [$ownPending->id, $ownRejected->id, $othersPublished->id]);
+    });
+
+    it('hides another user\'s approved quote while its author or one of its categories is not approved', function () {
+        actingAsUser();
+        Quote::factory()->approved()->create();
+        Quote::factory()->published()->hasAttached(Category::factory()->rejected())->create();
+        $published = Quote::factory()->published()->hasAttached(Category::factory()->approved())->create();
+
+        $response = $this->getJson(route('quotes.index'));
+
+        $response->assertOk()->assertJsonPath('data.*.id', [$published->id]);
+    });
+
+    it('lists every quote for an admin', function () {
+        actingAsAdmin();
+        Quote::factory()->create();
+        Quote::factory()->rejected()->create();
+        Quote::factory()->published()->create();
+
+        $response = $this->getJson(route('quotes.index'));
+
+        $response->assertOk()->assertJsonCount(3, 'data');
     });
 
     it('returns 422 when more than 100 quotes per page are requested', function () {
@@ -34,9 +70,9 @@ describe('index', function () {
 
     it('filters quotes by author', function () {
         actingAsUser();
-        $author = Author::factory()->create();
-        $quote = Quote::factory()->for($author)->create();
-        Quote::factory()->create();
+        $author = Author::factory()->approved()->create();
+        $quote = Quote::factory()->approved()->for($author)->create(['created_by' => $author->created_by]);
+        Quote::factory()->published()->create();
 
         $response = $this->getJson(route('quotes.index', ['filter' => ['author' => $author->id]]));
 
@@ -45,9 +81,9 @@ describe('index', function () {
 
     it('filters quotes by category', function () {
         actingAsUser();
-        $category = Category::factory()->create();
-        $quote = Quote::factory()->hasAttached($category)->create();
-        Quote::factory()->hasAttached(Category::factory())->create();
+        $category = Category::factory()->approved()->create();
+        $quote = Quote::factory()->published()->hasAttached($category)->create();
+        Quote::factory()->published()->hasAttached(Category::factory()->approved())->create();
 
         $response = $this->getJson(route('quotes.index', ['filter' => ['category' => $category->id]]));
 
@@ -57,17 +93,17 @@ describe('index', function () {
     it('returns only the quotes the user created when mine is 1', function () {
         $user = actingAsUser();
         $quote = Quote::factory()->for($user, 'creator')->create();
-        Quote::factory()->create();
+        Quote::factory()->published()->create();
 
         $response = $this->getJson(route('quotes.index', ['filter' => ['mine' => 1]]));
 
         $response->assertOk()->assertJsonPath('data.*.id', [(string) $quote->id]);
     });
 
-    it('returns every quote when mine is 0', function () {
+    it('returns every quote the user may see when mine is 0', function () {
         $user = actingAsUser();
         Quote::factory()->for($user, 'creator')->create();
-        Quote::factory()->create();
+        Quote::factory()->published()->create();
 
         $response = $this->getJson(route('quotes.index', ['filter' => ['mine' => 0]]));
 
@@ -75,10 +111,10 @@ describe('index', function () {
     });
 
     it('returns only the quotes with the requested moderation status', function (string $status) {
-        actingAsUser();
-        $pending = Quote::factory()->create();
-        $approved = Quote::factory()->approved()->create();
-        $rejected = Quote::factory()->rejected()->create();
+        $user = actingAsUser();
+        $pending = Quote::factory()->for($user, 'creator')->create();
+        $approved = Quote::factory()->for($user, 'creator')->approved()->create();
+        $rejected = Quote::factory()->for($user, 'creator')->rejected()->create();
 
         $response = $this->getJson(route('quotes.index', ['filter' => ['status' => $status]]));
 
@@ -87,8 +123,8 @@ describe('index', function () {
 
     it('searches the content case-insensitively without splitting the term on commas', function () {
         actingAsUser();
-        $quote = Quote::factory()->create(['content' => 'To be, or not to be.']);
-        Quote::factory()->create(['content' => 'Let it be.']);
+        $quote = Quote::factory()->published()->create(['content' => 'To be, or not to be.']);
+        Quote::factory()->published()->create(['content' => 'Let it be.']);
 
         $response = $this->getJson(route('quotes.index', ['filter' => ['search' => 'BE, OR']]));
 
@@ -97,8 +133,8 @@ describe('index', function () {
 
     it('sorts quotes by newest first by default', function () {
         actingAsUser();
-        $newer = Quote::factory()->create(['created_at' => now()]);
-        $older = Quote::factory()->create(['created_at' => now()->subDay()]);
+        $newer = Quote::factory()->published()->create(['created_at' => now()]);
+        $older = Quote::factory()->published()->create(['created_at' => now()->subDay()]);
 
         $response = $this->getJson(route('quotes.index'));
 
@@ -107,8 +143,8 @@ describe('index', function () {
 
     it('sorts quotes by content', function () {
         actingAsUser();
-        $alpha = Quote::factory()->create(['content' => 'Alpha']);
-        $beta = Quote::factory()->create(['content' => 'Beta']);
+        $alpha = Quote::factory()->published()->create(['content' => 'Alpha']);
+        $beta = Quote::factory()->published()->create(['content' => 'Beta']);
 
         $response = $this->getJson(route('quotes.index', ['sort' => 'content']));
 
@@ -117,7 +153,7 @@ describe('index', function () {
 
     it('eager loads the requested includes instead of querying once per quote', function () {
         actingAsUser();
-        Quote::factory()->count(3)->hasAttached(Category::factory())->create();
+        Quote::factory()->count(3)->published()->hasAttached(Category::factory()->approved())->create();
         DB::enableQueryLog();
 
         $response = $this->getJson(route('quotes.index', ['include' => 'author,categories,creator']));
@@ -128,18 +164,17 @@ describe('index', function () {
 
     it('applies sparse fieldsets to an included relationship', function () {
         actingAsUser();
-        $author = Author::factory()->create();
-        Quote::factory()->for($author)->create();
+        $quote = Quote::factory()->published()->create();
 
         $response = $this->getJson(route('quotes.index', ['include' => 'author', 'fields' => ['authors' => 'name']]));
 
-        $response->assertOk()->assertJsonPath('included.0.attributes', ['name' => $author->name]);
+        $response->assertOk()->assertJsonPath('included.0.attributes', ['name' => $quote->author->name]);
     });
 
     it('keeps the query string in the pagination links', function () {
-        actingAsUser();
-        $author = Author::factory()->create();
-        Quote::factory()->count(2)->for($author)->create();
+        $user = actingAsUser();
+        $author = Author::factory()->for($user, 'creator')->create();
+        Quote::factory()->count(2)->for($user, 'creator')->for($author)->create();
 
         $response = $this->getJson(route('quotes.index', ['filter' => ['author' => $author->id], 'per_page' => 1]));
 
@@ -186,10 +221,10 @@ describe('show', function () {
         $response->assertUnauthorized();
     });
 
-    it('returns a quote created by another user', function () {
+    it('returns a published quote created by another user', function () {
         $this->travelTo('2026-01-01 10:00:00');
         actingAsUser();
-        $quote = Quote::factory()->create(['content' => 'To be, or not to be.']);
+        $quote = Quote::factory()->published()->create(['content' => 'To be, or not to be.']);
 
         $response = $this->getJson(route('quotes.show', $quote));
 
@@ -197,18 +232,18 @@ describe('show', function () {
             ->assertJsonPath('data.id', (string) $quote->id)
             ->assertJsonPath('data.attributes', [
                 'content' => 'To be, or not to be.',
-                'status' => 'pending',
+                'status' => 'approved',
                 'revision' => 1,
                 'rejection_reason' => null,
-                'moderated_at' => null,
+                'moderated_at' => '2026-01-01T10:00:00.000000Z',
                 'created_at' => '2026-01-01T10:00:00.000000Z',
                 'updated_at' => '2026-01-01T10:00:00.000000Z',
             ]);
     });
 
-    it('shows that the quote was rejected, and why', function () {
-        actingAsUser();
-        $quote = Quote::factory()->rejected(reason: 'Misattributed.')->create();
+    it('shows the user their own rejected quote, and why', function () {
+        $user = actingAsUser();
+        $quote = Quote::factory()->for($user, 'creator')->rejected(reason: 'Misattributed.')->create();
 
         $response = $this->getJson(route('quotes.show', $quote));
 
@@ -217,11 +252,33 @@ describe('show', function () {
             ->assertJsonPath('data.attributes.rejection_reason', 'Misattributed.');
     });
 
+    it('returns 404 for another user\'s quote that is not published', function (Quote $quote) {
+        actingAsUser();
+
+        $response = $this->getJson(route('quotes.show', $quote));
+
+        $response->assertNotFound();
+    })->with([
+        'pending' => fn (): Quote => Quote::factory()->create(),
+        'rejected' => fn (): Quote => Quote::factory()->rejected()->create(),
+        'approved with a pending author' => fn (): Quote => Quote::factory()->approved()->create(),
+        'approved with a pending category' => fn (): Quote => Quote::factory()->published()->hasAttached(Category::factory())->create(),
+    ]);
+
+    it('lets an admin see a quote that is not published', function () {
+        actingAsAdmin();
+        $quote = Quote::factory()->rejected()->create();
+
+        $response = $this->getJson(route('quotes.show', $quote));
+
+        $response->assertOk()->assertJsonPath('data.attributes.status', 'rejected');
+    });
+
     it('includes the creator without their email or admin flag for another user', function () {
         $this->travelTo('2026-01-01 10:00:00');
         actingAsUser();
         $creator = User::factory()->create(['name' => 'Jane Doe']);
-        $quote = Quote::factory()->for($creator, 'creator')->create();
+        $quote = Quote::factory()->for($creator, 'creator')->published()->create();
 
         $response = $this->getJson(route('quotes.show', [$quote, 'include' => 'creator']));
 
@@ -248,12 +305,11 @@ describe('show', function () {
 
     it('includes the author when it is requested', function () {
         actingAsUser();
-        $author = Author::factory()->create();
-        $quote = Quote::factory()->for($author)->create();
+        $quote = Quote::factory()->published()->create();
 
         $response = $this->getJson(route('quotes.show', [$quote, 'include' => 'author']));
 
-        $response->assertOk()->assertJsonPath('included.0.id', (string) $author->id);
+        $response->assertOk()->assertJsonPath('included.0.id', (string) $quote->author_id);
     });
 
     it('returns 404 when the quote does not exist', function () {
@@ -515,13 +571,23 @@ describe('update', function () {
             ->assertJsonApiValidationErrors(['author_id' => 'The selected author id is invalid.']);
     });
 
-    it('returns 403 when the user does not own the quote', function () {
+    it('returns 403 when the user does not own the published quote', function () {
+        actingAsUser();
+        $quote = Quote::factory()->published()->create(['content' => 'To be, or not to be.']);
+
+        $response = $this->patchJson(route('quotes.update', $quote), ['content' => 'Something else.']);
+
+        $response->assertForbidden();
+        expect($quote->fresh()->content)->toBe('To be, or not to be.');
+    });
+
+    it('returns 404 when another user\'s quote is not published', function () {
         actingAsUser();
         $quote = Quote::factory()->create(['content' => 'To be, or not to be.']);
 
         $response = $this->patchJson(route('quotes.update', $quote), ['content' => 'Something else.']);
 
-        $response->assertForbidden();
+        $response->assertNotFound();
         expect($quote->fresh()->content)->toBe('To be, or not to be.');
     });
 
@@ -574,13 +640,23 @@ describe('destroy', function () {
         $this->assertModelMissing($quote);
     });
 
-    it('returns 403 when the user does not own the quote', function () {
+    it('returns 403 when the user does not own the published quote', function () {
         actingAsUser();
-        $quote = Quote::factory()->create();
+        $quote = Quote::factory()->published()->create();
 
         $response = $this->deleteJson(route('quotes.destroy', $quote));
 
         $response->assertForbidden();
+        $this->assertModelExists($quote);
+    });
+
+    it('returns 404 when another user\'s quote is not published', function () {
+        actingAsUser();
+        $quote = Quote::factory()->rejected()->create();
+
+        $response = $this->deleteJson(route('quotes.destroy', $quote));
+
+        $response->assertNotFound();
         $this->assertModelExists($quote);
     });
 

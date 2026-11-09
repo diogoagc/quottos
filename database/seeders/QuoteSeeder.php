@@ -11,6 +11,8 @@ class QuoteSeeder extends Seeder
 {
     /**
      * Run the database seeds.
+     *
+     * Pending quotes, and published ones (approved with their author and categories), so a guest gets a random quote.
      */
     public function run(): void
     {
@@ -31,13 +33,19 @@ class QuoteSeeder extends Seeder
 
         Quote::factory()
             ->count(7)
-            ->approved($moderator)
+            ->published($moderator)
             ->create();
 
         Quote::factory()
             ->count(8)
-            ->approved($moderator)
+            ->published($moderator)
             ->withCategories()
-            ->create();
+            ->create()
+            ->each(function (Quote $quote) use ($moderator): void {
+                $quote->categories->each(function (Category $category) use ($moderator): void {
+                    $category->markAsApprovedBy($moderator);
+                    $category->save();
+                });
+            });
     }
 }
