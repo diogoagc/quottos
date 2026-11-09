@@ -447,5 +447,4 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request.
 
 ## License
 
-**Quottos** was created by **[Diogoagc](https://github.com/diogoagc)** under the **[Creative Commons Attribution-NonCommercial 4.0 International License](https://creativecommons.org/licenses/by-nc/4.0/)**.
-You are free to use, share, and adapt this project for **non-commercial purposes** as long as proper credit is given.
+**Quottos** was created by **[Diogoagc](https://github.com/diogoagc)** and is open-source software licensed under the **[MIT License](LICENSE)**.
