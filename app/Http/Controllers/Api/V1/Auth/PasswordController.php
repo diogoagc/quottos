@@ -16,7 +16,8 @@ final class PasswordController extends Controller
     /**
      * Change the password.
      *
-     * Every other device is logged out, because only the access token used for this request is kept.
+     * Every access token of the account is revoked, the one used for this request included, so every device must log
+     * in again with the new password.
      */
     public function update(UpdatePasswordRequest $request): Response
     {

@@ -91,8 +91,8 @@ final class AuthService
     }
 
     /**
-     * Change the password and delete every token but the one the user authenticated the current request with,
-     * so their other devices must log in again with the new password.
+     * Change the password and delete every token of the user, including the one they authenticated the current
+     * request with, so every device, this one included, must log in again with the new password.
      *
      * The password is stored as given; the model's `hashed` cast hashes it on save.
      */
@@ -101,9 +101,7 @@ final class AuthService
         DB::transaction(function () use ($user, $password): void {
             $user->update(['password' => $password]);
 
-            $user->tokens()
-                ->whereKeyNot($user->currentAccessToken()->getKey())
-                ->delete();
+            $user->tokens()->delete();
         });
     }
 

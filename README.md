@@ -191,7 +191,7 @@ Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens, and ever
 4. **Revoke tokens** when you're done. Tokens don't expire on their own.
    - `POST /auth/logout` revokes the token you sent, and answers `204 No Content`.
    - `POST /auth/logout-all` revokes all of your tokens, and answers `204 No Content`.
-   - Changing your password revokes every token except the one you sent. Resetting it revokes them all.
+   - Changing your password (`PUT /auth/password`) revokes all of your tokens, including the one you sent: log in again with the new password. Resetting it revokes them all too.
 
 Login, register, password reset, and the endpoints that check your current password allow 5 requests a minute. Verifying your email and asking for a new link share 6 a minute. Everything else allows 60 a minute.
 

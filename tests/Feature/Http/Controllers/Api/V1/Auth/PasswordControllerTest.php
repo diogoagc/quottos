@@ -15,7 +15,7 @@ describe('update', function () {
         $response->assertUnauthorized();
     });
 
-    it('changes the password and revokes every other token', function () {
+    it('changes the password and revokes every token, the one used for the request included', function () {
         $user = User::factory()->create(['password' => 'secret']);
         $token = $user->createToken('auth_token')->plainTextToken;
         $user->createToken('other_device');
@@ -28,7 +28,22 @@ describe('update', function () {
 
         $response->assertNoContent();
         expect(Hash::check('new-secret', $user->fresh()->password))->toBeTrue();
-        expect($user->tokens()->pluck('name')->all())->toBe(['auth_token']);
+        expect($user->tokens()->exists())->toBeFalse();
+    });
+
+    it('makes the caller log in again with the new password', function () {
+        $user = User::factory()->create(['email' => 'jane@example.com', 'password' => 'secret']);
+        $token = $user->createToken('auth_token')->plainTextToken;
+        $this->withToken($token)->putJson(route('auth.password.update'), [
+            'current_password' => 'secret',
+            'password' => 'new-secret',
+            'password_confirmation' => 'new-secret',
+        ])->assertNoContent();
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($token)->getJson(route('auth.me'))->assertUnauthorized();
+        $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'secret'])->assertUnprocessable();
+        $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'new-secret'])->assertOk();
     });
 
     it('keeps the tokens of other users', function () {
