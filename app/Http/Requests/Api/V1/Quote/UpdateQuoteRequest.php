@@ -31,19 +31,17 @@ final class UpdateQuoteRequest extends FormRequest
      */
     public function rules(): array
     {
-        $ownerId = $this->quote()->created_by;
-
         return [
             'content' => ['sometimes', 'string', 'max:1000'],
             'author_id' => [
                 'sometimes',
                 'uuid',
-                Rule::exists('authors', 'id')->where('created_by', $ownerId),
+                Rule::exists('authors', 'id')->where('created_by', $this->quote()->created_by),
             ],
             'categories' => ['sometimes', 'array'],
             'categories.*' => [
                 'uuid',
-                Rule::exists('categories', 'id')->where('created_by', $ownerId),
+                Rule::exists('categories', 'id')->where('created_by', $this->quote()->created_by),
             ],
         ];
     }

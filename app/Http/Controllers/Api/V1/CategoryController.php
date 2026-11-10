@@ -46,6 +46,8 @@ final class CategoryController extends Controller
 
     /**
      * Show a category.
+     *
+     * Categories are private: only their owner and admins can see one. Anyone else gets a 404, as if it didn't exist.
      */
     public function show(Category $category): CategoryResource
     {
@@ -56,6 +58,9 @@ final class CategoryController extends Controller
 
     /**
      * Update a category.
+     *
+     * Only its owner and admins can. The name must be unique among the owner's categories, ignoring case. A new name
+     * makes a new revision and sends the category back to pending, until an admin approves it again.
      */
     public function update(UpdateCategoryRequest $request, Category $category): CategoryResource
     {
@@ -67,7 +72,8 @@ final class CategoryController extends Controller
     /**
      * Delete a category.
      *
-     * A category that still has quotes can't be deleted.
+     * Only its owner and admins can. The category is deleted permanently. A category that still has quotes can't be
+     * deleted: that answers 409.
      */
     public function destroy(Category $category): Response
     {

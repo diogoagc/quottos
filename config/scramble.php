@@ -90,7 +90,13 @@ return [
 
             Send plain JSON with `Accept: application/json`. Responses follow [JSON:API](https://jsonapi.org).
 
-            Lists are paginated with `page` and `per_page` (up to 100). They take `filter[...]`, `sort` (prefix a field with `-` to sort descending) and `include` (comma-separated relationships).
+            Lists are paginated with `page` and `per_page` (up to 100). They take `filter[...]`, `sort` (prefix a field with `-` to sort descending) and `include` (comma-separated relationships). A list answers 400 to a filter, sort or include it doesn't allow. Includes are one level deep, and `fields[type]` returns only some attributes of a type, e.g. `fields[authors]=name`.
+
+            Deleting a quote, author or category is permanent. Deleting an account removes it with all of its content.
+
+            ## Errors
+
+            Every error is a JSON:API error document, whatever the `Accept` header: `{"errors": [{"status", "title", "detail"}]}`. A 422 has one error per failed rule, and its `source` names the field: `pointer` for a body field (`/categories/0`), `parameter` for a query parameter (`filter[category]`). Every 404 says `Resource not found.`, whether the resource doesn't exist or you may not see it.
 
             The API allows 60 requests a minute per user, or per IP for guests. Requests that create, change or delete something with a token also share 30 a minute per user. Logging in, registering, password resets and password checks allow 5 a minute, and verifying the email, asking for a new link and changing the account share 6. Going over a limit answers 429 with a `Retry-After` header.
             MARKDOWN,

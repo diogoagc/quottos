@@ -60,6 +60,11 @@ final class QuoteController extends Controller
 
     /**
      * Update a quote.
+     *
+     * Only its owner and admins can. Another user's published quote answers 403, and any other quote 404. The author
+     * and the categories must belong to the quote's owner. Sending `categories` replaces them all, `[]` removes them,
+     * and leaving it out keeps them. A new content, author or set of categories makes a new revision and sends the
+     * quote back to pending, so it stops being public until an admin approves it again.
      */
     public function update(UpdateQuoteRequest $request, Quote $quote): QuoteResource
     {
@@ -70,6 +75,9 @@ final class QuoteController extends Controller
 
     /**
      * Delete a quote.
+     *
+     * Only its owner and admins can. The quote is deleted permanently. Another user's published quote answers 403,
+     * and any other quote 404.
      */
     public function destroy(Quote $quote): Response
     {

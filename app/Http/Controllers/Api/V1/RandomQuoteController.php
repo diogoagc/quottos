@@ -21,8 +21,7 @@ final class RandomQuoteController extends Controller
      * The quote is picked among the published ones, whose author and categories are approved too, and comes with
      * its author and categories. No token needed. It takes no filters: a `filter` parameter answers 400.
      *
-     * Each quote served is counted, for the user of the token sent if any. The endpoint needs no token, so the user is
-     * resolved through the Sanctum guard.
+     * Each quote served is counted. When a token is sent, the serve is counted for its user, and otherwise for a guest.
      */
     public function show(Request $request): QuoteResource
     {

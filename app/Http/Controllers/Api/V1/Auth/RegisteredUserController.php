@@ -19,6 +19,9 @@ final class RegisteredUserController extends Controller
      *
      * Issue the new user's first access token in `meta.token`. They are logged in for this request only, without
      * a session, so the response shows them their own account.
+     *
+     * A verification link is emailed to the new address. Until it is used, the token only works for the account, the
+     * verification endpoints and logging out.
      */
     public function store(RegisterRequest $request): UserResource
     {

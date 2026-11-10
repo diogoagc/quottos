@@ -46,6 +46,8 @@ final class AuthorController extends Controller
 
     /**
      * Show an author.
+     *
+     * Authors are private: only their owner and admins can see one. Anyone else gets a 404, as if it didn't exist.
      */
     public function show(Author $author): AuthorResource
     {
@@ -56,6 +58,9 @@ final class AuthorController extends Controller
 
     /**
      * Update an author.
+     *
+     * Only its owner and admins can. The name must be unique among the owner's authors, ignoring case. A new name
+     * makes a new revision and sends the author back to pending, until an admin approves it again.
      */
     public function update(UpdateAuthorRequest $request, Author $author): AuthorResource
     {
@@ -67,7 +72,8 @@ final class AuthorController extends Controller
     /**
      * Delete an author.
      *
-     * An author that still has quotes can't be deleted.
+     * Only its owner and admins can. The author is deleted permanently. An author that still has quotes can't be
+     * deleted: that answers 409.
      */
     public function destroy(Author $author): Response
     {
