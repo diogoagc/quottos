@@ -23,6 +23,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->throttleApi();
 
         /**
+         * Only trust the host of `APP_URL` and its subdomains, outside `local` and the tests. The app builds its URLs
+         * from `APP_URL`, but what reads the request's own URL, such as the pagination links and the signature check,
+         * answers a 400 instead of using a forged `Host` header.
+         */
+        $middleware->trustHosts();
+
+        /**
          * Global, so every response gets the security headers: unknown routes and errors included.
          */
         $middleware->append(AddSecurityHeaders::class);

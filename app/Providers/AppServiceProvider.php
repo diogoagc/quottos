@@ -24,6 +24,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\JsonApi\JsonApiResource;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -51,11 +52,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureApiDocs();
         $this->configureCommands();
+        $this->configureJsonApiResources();
         $this->configureModels();
         $this->configurePasswordDefaults();
         $this->configurePasswordResetMail();
         $this->configureEmailVerificationMail();
         $this->configureRateLimiting();
+        $this->configureUrls();
     }
 
     /**
@@ -174,6 +177,18 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Follow one level of `include` only, such as `include=author,categories`.
+     *
+     * The lists check their includes with Query Builder, but the show endpoints leave `include` to `JsonApiResource`,
+     * which would follow a nested path such as `author.quotes`. The policies only check the resource being shown, so
+     * that path would show the other quotes of another user's author, unpublished ones included. It is ignored instead.
+     */
+    protected function configureJsonApiResources(): void
+    {
+        JsonApiResource::maxRelationshipDepth(1);
+    }
+
+    /**
      * Outside production, throw on lazy loading, on silently discarded attributes and on accessing missing attributes.
      */
     protected function configureModels(): void
@@ -280,6 +295,20 @@ class AppServiceProvider extends ServiceProvider
             ->line($url)
             ->line('This link will expire in '.config('auth.verification.expire', 60).' minutes. POST '.route('auth.verification.send').' sends a new one.')
             ->line('If you did not create an account, no further action is required.'));
+    }
+
+    /**
+     * Build every URL from `APP_URL`, its scheme included, instead of the request's `Host` header and scheme.
+     *
+     * The password reset and verification emails carry URLs built during the request. Built from the `Host` header,
+     * anyone could get a genuine reset email sent that tells its recipient to send their token to another host.
+     */
+    protected function configureUrls(): void
+    {
+        $appUrl = (string) config('app.url');
+
+        URL::forceRootUrl($appUrl);
+        URL::forceScheme(parse_url($appUrl, PHP_URL_SCHEME) ?: null);
     }
 
     /**

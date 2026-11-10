@@ -335,6 +335,24 @@ describe('show', function () {
         $response->assertOk()->assertJsonPath('included.0.id', (string) $quote->author_id);
     });
 
+    it('includes one level of relationships only, so a nested include never shows another user\'s rejected quote', function (string $include, string $includedType) {
+        $creator = User::factory()->create();
+        $author = Author::factory()->for($creator, 'creator')->approved()->create();
+        $category = Category::factory()->for($creator, 'creator')->approved()->create();
+        $quote = Quote::factory()->for($creator, 'creator')->for($author)->approved()->hasAttached($category)->create();
+        Quote::factory()->for($creator, 'creator')->for($author)->rejected(reason: 'Misattributed.')->hasAttached($category)->create();
+        actingAsUser();
+
+        $response = $this->getJson(route('quotes.show', [$quote, 'include' => $include]));
+
+        $response->assertOk()
+            ->assertJsonCount(1, 'included')
+            ->assertJsonPath('included.0.type', $includedType);
+    })->with([
+        'through the author' => ['author.quotes', 'authors'],
+        'through the categories' => ['categories.quotes', 'categories'],
+    ]);
+
     it('returns 404 when the quote does not exist', function () {
         actingAsUser();
 

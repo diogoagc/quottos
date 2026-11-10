@@ -129,7 +129,7 @@ php artisan app:make-admin jane@example.com
 
 ### Mail
 
-Registering, changing your email and resetting your password send emails with a verification link or a reset token. `.env.example` sets `MAIL_MAILER=log`, so locally they are written to `storage/logs/laravel.log` instead of being sent: copy the link or token from there. To receive them in a real inbox, point the `MAIL_*` settings at an SMTP server, such as a local Mailpit (`MAIL_MAILER=smtp`, `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1025`). The links point to `APP_URL`, which must be the URL the API is served at for their signature to match.
+Registering, changing your email and resetting your password send emails with a verification link or a reset token. `.env.example` sets `MAIL_MAILER=log`, so locally they are written to `storage/logs/laravel.log` instead of being sent: copy the link or token from there. To receive them in a real inbox, point the `MAIL_*` settings at an SMTP server, such as a local Mailpit (`MAIL_MAILER=smtp`, `MAIL_HOST=127.0.0.1`, `MAIL_PORT=1025`). The links point to `APP_URL`, whatever host the request was sent to, so it must be the URL the API is served at for their signature to match: `.env.example` sets `http://localhost:8000`, where `composer dev` serves it.
 
 ### Tests
 
@@ -379,7 +379,7 @@ GET /api/v1/quotes?filter[status]=approved&sort=-created_at&include=author,categ
 | --- | --- | --- |
 | `filter[name]` | `filter[mine]=1` | Keep only the matching resources. `0`/`1` filters also take `true`/`false`. |
 | `sort` | `sort=-created_at,name` | Sort by one or more fields, comma-separated. A leading `-` sorts in descending order. The default is newest first. |
-| `include` | `include=author,categories` | Add related resources to the `included` array. This works on the show endpoints too. |
+| `include` | `include=author,categories` | Add related resources to the `included` array. This works on the show endpoints too. Includes are one level deep: a show endpoint ignores a nested path such as `author.quotes`. |
 | `fields[type]` | `fields[authors]=name` | Return only these attributes of a resource type. |
 | `page`, `per_page` | `page=2&per_page=50` | Pick the page and its size: 15 by default, 100 at most. |
 

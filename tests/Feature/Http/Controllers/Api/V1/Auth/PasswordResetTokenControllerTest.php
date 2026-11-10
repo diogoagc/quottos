@@ -23,6 +23,23 @@ describe('store', function () {
         );
     });
 
+    it('sends the reset endpoint on APP_URL, whatever host and scheme the request came with', function () {
+        $user = User::factory()->create(['email' => 'jane@example.com']);
+
+        $response = $this->postJson('https://evil.example'.route('auth.password.forgot', absolute: false), ['email' => 'jane@example.com']);
+
+        $response->assertNoContent();
+        Notification::assertSentTo(
+            $user,
+            ResetPassword::class,
+            fn (ResetPassword $notification): bool => in_array(
+                'Send it with your email, a new password and its confirmation to POST '.config('app.url').'/api/v1/auth/reset-password.',
+                $notification->toMail($user)->introLines,
+                true,
+            ),
+        );
+    });
+
     it('accepts the email in any case', function () {
         $user = User::factory()->create(['email' => 'jane@example.com']);
 
