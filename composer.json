@@ -12,8 +12,8 @@
         "php": "^8.5",
         "dedoc/scramble": "^0.13.53",
         "laravel/framework": "^13.40",
-        "laravel/sanctum": "^4.3.3",
-        "laravel/tinker": "^3.0.2",
+        "laravel/sanctum": "^4.4.0",
+        "laravel/tinker": "^3.1.0",
         "spatie/laravel-query-builder": "^7.3.8"
     },
     "require-dev": {
