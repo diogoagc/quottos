@@ -40,8 +40,12 @@ jobs:
       - name: Composer audit
         run: composer audit --no-interaction
 
-      - name: Create the testing database
-        run: touch database/testing.sqlite
+      # Scramble reads the models' columns from the database to document their attributes, so the default database
+      # must exist and be migrated before the API documentation steps. The tests migrate their own.
+      - name: Create the databases
+        run: |
+          touch database/database.sqlite database/testing.sqlite
+          php artisan migrate --force --no-interaction
 
       - name: Pint
         run: composer test:lint

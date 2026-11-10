@@ -83,7 +83,8 @@ The main decisions:
 - **Moderation**: every quote, author and category is `pending`, `approved` or `rejected`, and every edit sends it back to `pending`. An admin moderates a given revision, so a stale decision is refused. See [Moderation](#moderation).
 - **Authorization**: every decision is a Policy (`app/Policies`), where admins pass in `before()`. Only published content (a quote approved with its author and categories) is ever shown to someone other than its owner. See [Who sees what](#who-sees-what).
 - **Limits**: a [content quota](#content-quota) of 1000 quotes, authors and categories per account, and [rate limits](#rate-limits) per user or IP.
-- **Records kept**: an append-only [moderation history](#moderation) and [audit log](#audit-log), a [usage log](#usage-log) of every API request and a log of [quote serves](#quote-serves). None of them is exposed by the API yet.
+- **Records kept**: an append-only [moderation history](#moderation) and [audit log](#audit-log), a [usage log](#usage-log) of every API request and a log of [quote serves](#quote-serves). None of them is exposed by the API yet. The usage log and the quote serves grow with traffic, so they are only [kept 90 days](#log-retention) by default.
+- **Scheduled cleanups**: every day, the scheduler (`routes/console.php`) deletes the expired password reset tokens and the logs past their retention. In production, a cron entry runs it.
 - **Database**: SQLite, including the first production deployments. Transactions start in `IMMEDIATE` mode (`config/database.php`), because SQLite ignores `lockForUpdate()`: the transactions that check and then write (moderation, edits, the content quota, the last admin) run one after the other. Nothing is queued: mails are sent during the request, so no queue worker is needed.
 
 The conventions the code follows (controllers, services, DTOs, policies, tests, …) are recorded in [`.ai/rules`](.ai/rules/index.md).
@@ -188,6 +189,21 @@ php artisan scramble:analyze --fail-on-empty
 php artisan scramble:export --path=storage/app/openapi.json
 ```
 
+Delete the expired password reset tokens, and any access token that was given an expiry. Access tokens never expire otherwise, so the ones in use are always kept. The scheduler runs it every day.
+```bash
+php artisan app:prune-expired-tokens
+```
+
+Delete the usage log rows and quote serves older than `LOGS_RETENTION_DAYS` (see [Log retention](#log-retention)). The scheduler runs it every day.
+```bash
+php artisan app:prune-logs
+```
+
+Run the scheduler in the foreground, as the production cron entry would every minute
+```bash
+php artisan schedule:work
+```
+
 ## Continuous integration
 
 GitHub Actions (`.github/workflows/tests.yml`) runs on every push to `main` and every pull request, with PHP 8.5 and SQLite:
@@ -196,7 +212,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs on every push to `main` and 
 2. `composer audit`: fails on a security advisory
 3. Pint, in check mode (`composer test:lint`)
 4. Larastan (`composer analyse`)
-5. `php artisan scramble:analyze --fail-on-empty`, then `scramble:export`: fails when the OpenAPI document can't be generated or has no paths
+5. `php artisan scramble:analyze --fail-on-empty`, then `scramble:export`: fails when the OpenAPI document can't be generated or has no paths. Scramble reads the models' columns from the database, so CI creates and migrates `database/database.sqlite` first.
 6. Pest (`php artisan test`), with the architecture tests
 
 Dependabot (`.github/dependabot.yml`) opens the weekly updates of the Composer packages and the GitHub Actions.
@@ -265,10 +281,11 @@ Quottos uses [Sanctum](https://laravel.com/docs/sanctum) access tokens, and ever
      -H "Authorization: Bearer 1|your-access-token"
    ```
 
-4. **Revoke tokens** when you're done. Tokens don't expire on their own.
+4. **Tokens never expire**, so there is nothing to refresh: keep using the same token for as long as you need it. It only stops working once it is revoked, so revoke it when you're done:
    - `POST /auth/logout` revokes the token you sent, and answers `204 No Content`.
    - `POST /auth/logout-all` revokes all of your tokens, and answers `204 No Content`.
    - Changing your password (`PUT /auth/password`) revokes all of your tokens, including the one you sent: log in again with the new password. Resetting it revokes them all too.
+   - Deleting your account revokes them all.
 
 ### Rate limits
 
@@ -476,11 +493,15 @@ Every request to `/api/v1`, unknown routes, `401`s and `429`s included, adds a r
 | `duration_ms` | `12` |
 | `created_at` | When it was answered |
 
-Nothing else is kept: no body, header, query string, token or IP. The `LogApiRequests` middleware writes the row after the response has been sent, so it doesn't slow the response down, and a row that can't be written is reported without failing the request. There are no statistics endpoints yet.
+Nothing else is kept: no body, header, query string, token or IP. The `LogApiRequests` middleware writes the row after the response has been sent, so it doesn't slow the response down, and a row that can't be written is reported without failing the request. There are no statistics endpoints yet. Rows are kept 90 days by default: see [Log retention](#log-retention).
 
 ### Quote serves
 
-Each time `GET /quotes/random` serves a quote, a row is added to `quote_serves` with the quote, the user of the token sent (or `null` for a guest) and the time, so how often each quote is served stays queryable over time. A request that serves nothing (`400`, `404`) adds nothing. Deleting a quote permanently keeps its serves with a `null` quote, so totals don't change, and a deleted account keeps its ids, since it is only soft deleted. There are no statistics endpoints yet.
+Each time `GET /quotes/random` serves a quote, a row is added to `quote_serves` with the quote, the user of the token sent (or `null` for a guest) and the time, so how often each quote is served stays queryable over time. A request that serves nothing (`400`, `404`) adds nothing. Deleting a quote permanently keeps its serves with a `null` quote, so totals don't change, and a deleted account keeps its ids, since it is only soft deleted. There are no statistics endpoints yet. Serves are kept 90 days by default: see [Log retention](#log-retention).
+
+### Log retention
+
+The usage log and the quote serves grow with every request, so they are kept for `LOGS_RETENTION_DAYS` days, 90 by default (`config/logs.php`). Every day, the scheduler runs `app:prune-logs`, which deletes the older rows a chunk at a time, so the API's own writes are never held up for long. `LOGS_RETENTION_DAYS=null` keeps them forever. The moderation history and the audit log are append-only, and never deleted.
 
 ### Security headers
 

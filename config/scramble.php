@@ -70,6 +70,8 @@ return [
             Authorization: Bearer <token>
             ```
 
+            Tokens never expire, so there is nothing to refresh: a token works until you revoke it with `POST /auth/logout` (or all of yours with `POST /auth/logout-all`), change or reset your password, or delete your account.
+
             Registering emails a verification link. Send a `POST` to it, as is, with your token. Until then, the token only works for your account (`/auth/user`), the verification endpoints and logging out: everything else answers 403. `POST /auth/email/verification-notification` sends a new link, and changing your email asks you to verify the new one.
 
             ## Access

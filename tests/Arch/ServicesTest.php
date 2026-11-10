@@ -17,11 +17,12 @@ arch('services are only used by controllers and commands')
         'App\Console\Commands',
     ]);
 
-arch('only services and providers use the DB facade')
+arch('only services, actions and providers use the DB facade')
     ->expect('App')
     ->not->toUse('Illuminate\Support\Facades\DB')
     ->ignoring([
         'App\Services',
+        'App\Actions',
         'App\Providers',
     ]);
 

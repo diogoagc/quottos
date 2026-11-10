@@ -227,7 +227,7 @@ Before each commit, run `vendor/bin/pint --dirty` and the related tests.
   - Render JSON:API errors (`{"errors":[{"status","title","detail","source":{"pointer"}}]}`) for 401, 403, 404, 409, 422, 429 and 500.
   - 404 says only "Resource not found". 500 shows details only when `APP_DEBUG` is on.
   - Render `UniqueConstraintViolationException` as `422` on `name`. Two identical creates sent at the same moment both pass `UniqueNameForOwner`, and the second one hits the `(created_by, lower(name))` index, which is a 500 today. Done in the services, which know the field: `name` for authors and categories, and `email` for users (register and update).
-- [ ] **B8:** Read `expiration` from `SANCTUM_EXPIRATION` (e.g. 30 days) in `config/sanctum.php` and `.env.example`. Schedule `sanctum:prune-expired --hours=24` daily in `routes/console.php`.
+- [X] **B8:** ~~Read `expiration` from `SANCTUM_EXPIRATION` (e.g. 30 days) in `config/sanctum.php` and `.env.example`. Schedule `sanctum:prune-expired --hours=24` daily in `routes/console.php`.~~ Decided on 2026-11-10: tokens never expire, and the README and the API docs say so. `app:prune-expired-tokens`, scheduled daily, deletes the expired password reset tokens and any token that was given an expiry.
 - [X] **B10:** Add `casts()` to the three models: `validated_at` → `datetime`. `created_by` / `validated_by` were cast to `integer` until the switch to UUIDs. They are plain strings now.
 - [X] **B11:** In `DatabaseSeeder`:
   - Remove `WithoutModelEvents`.

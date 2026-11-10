@@ -1,8 +1,17 @@
 <?php
 
+use App\Console\Commands\PruneExpiredTokensCommand;
+use App\Console\Commands\PruneLogsCommand;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+/*
+ * The scheduler runs from a cron entry that calls `php artisan schedule:run` every minute.
+ */
+Schedule::command(PruneExpiredTokensCommand::class)->daily();
+Schedule::command(PruneLogsCommand::class)->daily();

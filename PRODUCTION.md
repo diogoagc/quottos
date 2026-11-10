@@ -31,7 +31,7 @@
 
 ## Verdict
 
-**Not ready yet, but close.** The code is in good shape and everything it was checked against passes. Two security bugs were confirmed, and both are now fixed ([S1](#s1), [S2](#s2)). The production setup still needs work: SQLite tuning, the cache store, real email, backups and scheduled cleanups. Nothing needs a redesign.
+**Not ready yet, but close.** The code is in good shape and everything it was checked against passes. Two security bugs were confirmed, and both are now fixed ([S1](#s1), [S2](#s2)). The cleanups are scheduled, the logs have a retention period, and the missing indexes are added. The production setup still needs work: SQLite tuning, the cache store, real email, backups and the scheduler's cron entry. Nothing needs a redesign.
 
 | Check | Result |
 | --- | --- |
@@ -136,65 +136,25 @@
 
 ### 1.2 Important: right after launch, or before if you can
 
-- [ ] <a id="i1"></a>**I1. Make access tokens expire.** This is roadmap item B8, still open. `config/sanctum.php` has `'expiration' => null`, and nothing prunes `personal_access_tokens`, where every login adds a row. A leaked token works until its user logs out everywhere or changes their password. Set:
+- [x] <a id="i1"></a>**I1. Access tokens never expire.** Decided: they are meant to last, and the docs now say so. The README and the API docs at `/docs/api` tell clients that there is nothing to refresh, and that a token works until it's revoked (logging out, logging out everywhere, a password change or reset, or deleting the account). `config/sanctum.php` keeps `'expiration' => null`.
 
-  ```php
-  'expiration' => env('SANCTUM_EXPIRATION', 60 * 24 * 30), // minutes: 30 days
-  ```
+- [x] <a id="i2"></a>**I2. Schedule the cleanups.** Done. `routes/console.php` runs two commands every day at midnight. Both call actions in `app/Actions`, which do the database writes:
+  - `app:prune-expired-tokens` deletes the expired password reset tokens, and any access token that was given an expiry. Tokens without one, which today is all of them, are always kept.
+  - `app:prune-logs` deletes the logs past their retention ([I3](#i3)).
 
-  Then schedule `sanctum:prune-expired` ([I2](#i2)), and update the README, which says "Tokens don't expire on their own".
+  On the server, the cron entry that runs the scheduler is still needed ([2.9](#29-scheduler)).
 
-- [ ] <a id="i2"></a>**I2. Schedule the cleanups.** `routes/console.php` only has `inspire`, and no cron runs the scheduler. Add:
+- [x] <a id="i3"></a>**I3. Keep the logs that grow with traffic for a limited time.** Done. `api_request_logs` gets a row for every API request, `429`s included, and `quote_serves` one for every random quote: one client at the 60-a-minute limit adds 86,400 rows a day. Both are now kept `LOGS_RETENTION_DAYS` days, 90 by default (`config/logs.php`). `app:prune-logs` deletes the older rows a chunk at a time, so a large backlog never holds the write lock for long. `LOGS_RETENTION_DAYS=null` keeps them forever. The audit log and the moderation history are append-only on purpose, and grow with content changes, not with traffic: they are kept.
 
-  ```php
-  use Illuminate\Support\Facades\Schedule;
+- [x] <a id="i4"></a>**I4. Add the missing indexes.** Done, in the `add_indexes_to_quotes_category_quote_and_quote_serves_tables` migration. SQLite doesn't index foreign keys by itself, and `EXPLAIN QUERY PLAN` showed full table scans. It now shows index lookups:
 
-  Schedule::command('sanctum:prune-expired --hours=24')->daily();
-  Schedule::command('auth:clear-resets')->daily();
-  Schedule::command('model:prune')->daily();
-  ```
+  | Query | Before | After |
+  | --- | --- | --- |
+  | The random published quote, public | `SCAN category_quote` once per approved quote | `SEARCH category_quote USING INDEX category_quote_quote_id_index` |
+  | The content quota count, on every create | `SCAN quotes` | `SEARCH quotes USING INDEX quotes_created_by_index` |
+  | "This author still has quotes", before deleting | `SCAN quotes` | `SEARCH quotes USING COVERING INDEX quotes_author_id_index` |
 
-  Then add the cron entry ([2.9](#29-scheduler)).
-
-- [ ] <a id="i3"></a>**I3. Decide how long to keep the logs that grow with traffic.** `api_request_logs` gets a row for every API request, `429`s included, and `quote_serves` one for every random quote. Neither is ever deleted. One client at the 60-a-minute limit adds 86,400 rows a day. Pick a retention period, such as 90 days of raw rows, and aggregate first if you want long-term statistics. Then make `ApiRequestLog`, and `QuoteServe` if you want, `MassPrunable`, and `model:prune` from [I2](#i2) deletes the old rows:
-
-  ```php
-  use Illuminate\Database\Eloquent\Builder;
-  use Illuminate\Database\Eloquent\MassPrunable;
-
-  use MassPrunable;
-
-  /**
-   * @return Builder<self>
-   */
-  public function prunable(): Builder
-  {
-      return self::query()->where('created_at', '<', now()->subDays(90));
-  }
-  ```
-
-  The audit log and the moderation history are append-only on purpose, and they grow with content changes, not with traffic: keep them.
-
-- [ ] <a id="i4"></a>**I4. Add the missing indexes.** SQLite doesn't index foreign keys by itself, and `EXPLAIN QUERY PLAN` shows full table scans:
-
-  | Query | Plan today |
-  | --- | --- |
-  | The random published quote, public | For each approved quote, a correlated `NOT EXISTS` that does `SCAN category_quote`, then `ORDER BY RANDOM()` over all of them |
-  | The content quota count, on every create | `SCAN quotes`: no index on `quotes.created_by` |
-  | "This author still has quotes", before deleting | `SCAN quotes`: no index on `quotes.author_id` |
-
-  Add a migration (`php artisan make:migration add_missing_indexes --no-interaction`):
-
-  ```php
-  Schema::table('quotes', function (Blueprint $table): void {
-      $table->index('created_by');
-      $table->index('author_id');
-  });
-
-  Schema::table('category_quote', function (Blueprint $table): void {
-      $table->index('quote_id');
-  });
-  ```
+  `quote_serves.quote_id` is indexed too, because deleting a quote sets the `quote_id` of its serves to null. The `user_id` and `actor_id` columns of the logs are left out: users are only soft deleted, and nothing reads the logs by user yet.
 
   The random quote still sorts every published quote by `RANDOM()`. That's fine for thousands of quotes. Far beyond that, pick a random offset from a count instead.
 
@@ -206,7 +166,7 @@
 
 - [ ] <a id="i6"></a>**I6. Get told about errors.** Today errors only land in `storage/logs`. Without a new dependency, set `LOG_STACK=daily,slack` and `LOG_SLACK_WEBHOOK_URL`. The `slack` channel shares `LOG_LEVEL`, so `LOG_LEVEL=error` sends every error to both. With approval for a new dependency, an error tracker such as Sentry, Flare or Laravel Nightwatch does better. Also add an external uptime monitor ([2.13](#213-monitoring)).
 
-- [ ] <a id="i7"></a>**I7. Make the strict password rules the default.** `configurePasswordDefaults()` only applies the strict rule (12 characters, mixed case, numbers, symbols, not leaked) when `APP_ENV` is exactly `production`. Any other environment falls back to `Password::min(2)`, so a `staging` server, or a typo like `prod`, accepts 2-character passwords. Invert the condition: relax the rule only in `local` and `testing` (`$this->app->environment('local', 'testing')`).
+- [x] <a id="i7"></a>**I7. The strict password rules only apply in `production`.** Decided: kept as is. `configurePasswordDefaults()` applies the strict rule (12 characters, mixed case, numbers, symbols, not leaked) when `APP_ENV` is exactly `production`, and `Password::min(2)` everywhere else. So spell `APP_ENV=production` exactly on the production server ([C3](#c3)), and remember that any other environment, such as a staging server, accepts 2-character passwords.
 
 - [ ] <a id="i8"></a>**I8. Clean up accounts that never verify.** Registering with someone else's email takes that email until its real owner resets the password, and accounts that never verify stay forever. Schedule the force deletion of accounts that have stayed unverified past a deadline, such as 7 days. Be careful: changing the email also clears `email_verified_at`, so also check that the account owns no content, or keep a "verified once" date.
 
@@ -281,7 +241,7 @@ This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.
 
 ### 2.3 Prepare the code
 
-1. Fix the remaining blockers in code: [C1](#c1), and [S3](#s3) only if there's a proxy, with their tests. Ideally do [I1](#i1), [I2](#i2), [I4](#i4) and [I7](#i7) too.
+1. Fix the remaining blockers in code: [C1](#c1), and [S3](#s3) only if there's a proxy, with their tests.
 2. Run the quality gate, which runs the same steps as CI:
 
    ```bash
@@ -476,9 +436,11 @@ MAIL_PASSWORD=your-smtp-password
 MAIL_FROM_ADDRESS="no-reply@example.com"
 MAIL_FROM_NAME="${APP_NAME}"
 
-# Read once I1 is in config/sanctum.php: 30 days, in minutes.
-SANCTUM_EXPIRATION=43200
+# Access tokens never expire (I1). The prefix only marks new tokens (E2).
 SANCTUM_TOKEN_PREFIX=quottos_
+
+# Days the usage log and the quote serves are kept (I3). null keeps them forever.
+LOGS_RETENTION_DAYS=90
 
 API_VERSION=1.0.0
 ```
@@ -646,7 +608,7 @@ Add a second admin the same way, so that one lost account doesn't lock you out o
 
 ### 2.9 Scheduler
 
-Once [I2](#i2) is deployed, run the scheduler every minute as `quottos`. Run `sudo -iu quottos crontab -e` and add:
+The scheduler runs `app:prune-expired-tokens` and `app:prune-logs` every day at midnight ([I2](#i2)), but only if something calls it every minute. Run it as `quottos`: run `sudo -iu quottos crontab -e` and add:
 
 ```cron
 * * * * * cd /var/www/quottos && php artisan schedule:run >> /dev/null 2>&1
@@ -813,6 +775,8 @@ That last job, added to `.github/workflows/tests.yml`:
 | Change a setting | Edit `.env`, then `php artisan optimize` and `sudo systemctl reload php8.5-fpm` |
 | Maintenance mode | `php artisan down --retry=60`, then `php artisan up`. The API answers `503` as JSON. |
 | Make a user an admin | `php artisan app:make-admin someone@example.com` |
+| Prune now, without waiting for midnight | `php artisan app:prune-expired-tokens` and `php artisan app:prune-logs` |
+| Change how long the logs are kept | Set `LOGS_RETENTION_DAYS` in `.env` (`null` keeps them forever), then `php artisan optimize` |
 | Restore a deleted account | `php artisan tinker`, then `app(\App\Services\User\UserService::class)->restore(\App\Models\User::withTrashed()->where('email', 'someone@example.com')->firstOrFail());` |
 | Revoke every token of a user | `php artisan tinker`, then `\App\Models\User::where('email', 'someone@example.com')->firstOrFail()->tokens()->delete();` |
 | Rotate `APP_KEY` | `php artisan key:generate --show` prints a new key. Move the current key to `APP_PREVIOUS_KEYS`, put the new one in `APP_KEY`, then `php artisan optimize` and reload PHP-FPM. Verification links already sent keep working. |
