@@ -5,8 +5,8 @@ paths:
 
 # Controllers
 
-## Thin final controllers that delegate to a service
-Controllers are `final`, inject their service as a `private readonly` promoted constructor property, and each action only authorizes, calls one service method and returns a JSON:API resource (or `response()->noContent()` when there's nothing to return, never a `{"message": …}` body). No queries or business rules in controllers.
+## Thin final controllers that delegate to a service or an action
+Controllers are `final`, inject their service or action as a `private readonly` promoted constructor property, and each action only authorizes, calls one service method or one action and returns a JSON:API resource (or `response()->noContent()` when there's nothing to return, never a `{"message": …}` body). A resource controller calls its service (list, create, update, delete); a controller for a specific operation (moderation, login) calls an Action. No queries or business rules in controllers.
 
 ## Model non-CRUD actions as their own resource controller
 Controllers only use resource method names (`index`, `show`, `store`, `update`, `destroy`). Give a non-CRUD action its own noun-named controller instead of a custom method, e.g. moderating an author is `AuthorModerationController@update` on `Route::apiSingleton('authors.moderation', …)`, and login/logout is `AccessTokenController@store`/`destroy`.

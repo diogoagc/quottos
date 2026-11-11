@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Actions\Auth\LogInUser;
+use App\Actions\Auth\LogOutUser;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
-use App\Services\Auth\AuthService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -14,7 +15,8 @@ use Illuminate\Validation\ValidationException;
 final class AccessTokenController extends Controller
 {
     public function __construct(
-        private readonly AuthService $authService
+        private readonly LogInUser $logInUser,
+        private readonly LogOutUser $logOutUser,
     ) {}
 
     /**
@@ -27,7 +29,7 @@ final class AccessTokenController extends Controller
      */
     public function store(LoginRequest $request): UserResource
     {
-        $result = $this->authService->login($request->validated());
+        $result = $this->logInUser->handle($request->validated());
 
         Auth::setUser($result['user']);
 
@@ -41,7 +43,7 @@ final class AccessTokenController extends Controller
      */
     public function destroy(Request $request): Response
     {
-        $this->authService->logout($request->user());
+        $this->logOutUser->handle($request->user());
 
         return response()->noContent();
     }

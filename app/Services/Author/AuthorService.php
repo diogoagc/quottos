@@ -4,10 +4,7 @@ namespace App\Services\Author;
 
 use App\Dtos\Author\StoreAuthorDto;
 use App\Dtos\Author\UpdateAuthorDto;
-use App\Dtos\Moderation\UpdateModerationDto;
-use App\Enums\ModerationStatus;
 use App\Exceptions\ContentQuotaExceededException;
-use App\Exceptions\ModerationConflictException;
 use App\Exceptions\ResourceInUseException;
 use App\Models\Author;
 use App\Models\User;
@@ -128,40 +125,6 @@ final class AuthorService
             }
 
             $author->forceDelete();
-        });
-    }
-
-    /**
-     * Approve or reject the author as the given admin.
-     *
-     * The decision is about the revision the admin reviewed, and only a pending author can get one. The row is read
-     * again and locked first, so an edit saved in between makes the decision stale instead of approving a name the
-     * admin never saw.
-     *
-     * @throws ModerationConflictException
-     */
-    public function moderate(Author $author, User $moderator, UpdateModerationDto $payload): Author
-    {
-        return DB::transaction(function () use ($author, $moderator, $payload): Author {
-            $author = Author::query()->whereKey($author->getKey())->lockForUpdate()->firstOrFail();
-
-            if ($author->revision !== $payload->revision) {
-                throw ModerationConflictException::staleRevision($author, $payload->revision);
-            }
-
-            if (! $author->isPending()) {
-                throw ModerationConflictException::notPending($author);
-            }
-
-            if ($payload->status === ModerationStatus::Approved) {
-                $author->markAsApprovedBy($moderator);
-            } else {
-                $author->markAsRejectedBy($moderator, $payload->rejectionReason);
-            }
-
-            $author->save();
-
-            return $author;
         });
     }
 

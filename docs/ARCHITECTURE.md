@@ -47,8 +47,8 @@ Folders that a clean Laravel install doesn't have are marked **new**.
 
 ```
 app/
-├── Actions/                 new  Database writes for commands and the scheduler, one job per class
-├── Console/Commands/        new  Artisan commands: thin, they call a Service or an Action
+├── Actions/                 new  Specific operations (moderate, log in, prune logs), one per class
+├── Console/Commands/        new  Artisan commands: thin, they call an Action
 ├── Dtos/                    new  Immutable objects carrying validated input from Form Requests to Services
 ├── Enums/                   new  String-backed enums, cast on models and validated with Rule::enum()
 ├── Exceptions/              new  Domain errors that carry an HTTP status (409, …)
@@ -63,7 +63,7 @@ app/
 ├── Policies/                new  Every authorization decision
 ├── Providers/                    One AppServiceProvider, split into small configure…() methods
 ├── Rules/                   new  Validation rules Laravel doesn't have
-└── Services/                new  Business rules, transactions and Eloquent queries, one Service per resource
+└── Services/                new  List, create, update and delete a resource, one Service per resource
 docs/                        new  This document, the business rules and the AI prompt
 stubs/                       new  The stub used by `php artisan make:service`
 tests/
@@ -82,8 +82,8 @@ HTTP request
   ├─ route middleware ......... throttle:api → auth:sanctum → verified → throttle:writes (+ stricter buckets)
   ├─ route model binding ...... unknown id → 404
   ├─ Form Request ............. authorize() asks the Policy → rules() validate → payload() builds a DTO
-  ├─ Controller ............... calls one Service method
-  ├─ Service .................. transaction, locks, business rules, Eloquent
+  ├─ Controller ............... calls one Service method (list, create, update, delete) or one Action (the rest)
+  ├─ Service or Action ........ transaction, locks, business rules, Eloquent
   │     └─ model events ....... Observers write the audit log and the history
   └─ JsonApiResource .......... the JSON:API document
         (any exception on the way → bootstrap/app.php renders a JSON:API error document)
@@ -328,7 +328,7 @@ Two more habits:
 
 ### 4.3 DTOs between the request and the service
 
-**Decision.** Validated input travels from the Form Request to the Service as a DTO: a `final readonly` class in `app/Dtos/<Resource>/`, implementing `Arrayable`, with a `fromArray()` named constructor and a `toArray()` that returns the columns to save. In Update DTOs, `null` means "not sent".
+**Decision.** Validated input travels from the Form Request to the Service, or to the Action, as a DTO: a `final readonly` class in `app/Dtos/<Resource>/`, implementing `Arrayable`, with a `fromArray()` named constructor and a `toArray()` that returns the columns to save. In Update DTOs, `null` means "not sent".
 
 **Why.** An array of validated data says nothing about its shape: a typo in a key is a silent bug. A DTO has typed, named properties that the IDE and static analysis check. Update requests are partial, so the DTO must tell "not sent" (keep the value) from "sent empty".
 
@@ -374,7 +374,7 @@ final readonly class UpdatePostDto implements Arrayable
 
 ### 4.4 Thin, final controllers with resource methods only
 
-**Decision.** Controllers are `final`, receive their Service through constructor injection (`private readonly`), and each action does at most three things: authorize (when there is no Form Request), call one Service method, and return a JSON:API resource or `204 No Content`. They only use resource method names: `index`, `show`, `store`, `update` and `destroy`.
+**Decision.** Controllers are `final`, receive their Service or their Action through constructor injection (`private readonly`), and each action does at most three things: authorize (when there is no Form Request), call one Service method or one Action, and return a JSON:API resource or `204 No Content`. A resource controller calls its Service; a controller for a specific operation calls an Action ([section 4.6](#46-actions-for-specific-operations)). They only use resource method names: `index`, `show`, `store`, `update` and `destroy`.
 
 An action that isn't CRUD gets **its own controller, named after a noun**:
 
@@ -438,11 +438,11 @@ The PHPDoc of each action is the public API documentation ([section 12](#12-api-
 
 ### 4.5 One Service per resource, and no repositories
 
-**Decision.** Business rules, transactions and Eloquent queries live in one `final` Service per resource, at `app/Services/<Resource>/<Resource>Service.php`. Services receive the acting user as an argument and never read `auth()`. There is **no repository layer**. Query pieces that are reused become model scopes.
+**Decision.** Each resource has one `final` Service, at `app/Services/<Resource>/<Resource>Service.php`, that holds its base operations and nothing else: listing (`paginate()`), `create()`, `update()` and `delete()`, with their business rules, transactions and Eloquent queries. Any other operation is an Action ([section 4.6](#46-actions-for-specific-operations)). Only the resource's controllers call the Service. Services receive the acting user as an argument and never read `auth()`. There is **no repository layer**. Query pieces that are reused become model scopes.
 
-**Why services.** Controllers, commands and tests all need the same rules ("an account can't own more than N records", "the last admin can't be deleted"). Putting them in a Service means one place to read, change and test them.
+**Why services.** Creating, updating and deleting a resource share its rules ("an account can't own more than N records", "the last admin can't be deleted"). Putting them in a Service means one place to read, change and test them, and keeps the controllers thin. Limiting a Service to the base operations keeps every Service the same shape, so a reader knows what is in it without opening it.
 
-**Why the user is an argument.** A Service that reads `auth()` only works inside an authenticated HTTP request. Passing the user makes the dependency visible and lets a command or a test call the Service for any user.
+**Why the user is an argument.** A Service that reads `auth()` depends on the logged-in user without saying so. Passing the user makes the dependency visible and lets a test call the Service for any user.
 
 **Why no repositories.** The project used to have a Repository under every Service. It was removed because the pattern doesn't fit Eloquent:
 
@@ -458,7 +458,7 @@ A class behind an interface still makes sense for data that doesn't come from El
 - Laravel's features (route model binding, validation rules, Query Builder) work as documented.
 
 **Disadvantages.**
-- A Service can grow large. When it does, a piece of it can move to an Action ([section 4.6](#46-actions-for-writes-outside-the-api)).
+- Two kinds of classes hold business rules, so each new piece of work needs the question "is this a base operation of a resource?" answered first. Section 4.6 gives the rule.
 - Services depend on Eloquent directly, so changing the ORM would touch them. That's a deliberate trade.
 
 **Example.**
@@ -486,22 +486,45 @@ final class PostService
 
 `php artisan make:service Post/PostService` creates the file from `stubs/service.stub` ([section 11.2](#112-a-generator-for-services)).
 
-**Where.** `app/Services`. `tests/Arch/ServicesTest.php` checks that services are final, are only used by controllers and commands, never use `auth()` or the `Auth` facade, and that no class ends with `Repository`.
+**Where.** `app/Services`. `tests/Arch/ServicesTest.php` checks that services are final, are only used by controllers, never use `auth()` or the `Auth` facade, and that no class ends with `Repository`.
 
-### 4.6 Actions for writes outside the API
+### 4.6 Actions for specific operations
 
-**Decision.** Database writes that a command, the scheduler or a job needs live in an Action: a `final` class at `app/Actions/<Domain>/<Verb><Noun>.php` with one public `handle()` method. Commands never write to the database themselves. Endpoints keep writing through their Service.
+**Decision.** Everything that isn't a base operation of a resource is an Action: a `final` class at `app/Actions/<Domain>/<Verb><Noun>.php` with one public `handle()` method that does one named operation.
 
-**Why.** Maintenance work, such as deleting expired tokens or old log rows, isn't about one resource, so it doesn't belong in a resource's Service. An Action does one job, is easy to name, and can be called from a command, the scheduler or a test.
+The question to ask is **"is this listing, creating, updating or deleting a resource?"**
+
+| The work | Where it goes | Examples |
+| --- | --- | --- |
+| List, create, update or delete a resource | A method of the resource's Service | `PostService::paginate()`, `create()`, `update()`, `delete()` |
+| Anything else: one specific operation | An Action | `ModeratePost`, `LogInUser`, `ResetPassword`, `PromoteUserToAdmin`, `PruneLogs` |
+
+So a Service never has more than those methods, and each Action's name says what it does. Authentication has no Service at all: registering, logging in, resetting a password are each one Action.
+
+Who calls what:
+
+- A **resource controller** (`PostController`) calls its **Service**.
+- A **controller for a specific operation** (`PostModerationController`, `AccessTokenController`) calls an **Action**.
+- **Commands, jobs and middleware** call **Actions**. The scheduler runs commands, so it reaches Actions through them.
+- Services and Actions **never call each other**. A rule both need lives on the model (a method such as `$user->isAdmin()`, or a scope), where both can reach it.
+
+**Why.** A Service that also moderates, serves a random record and restores accounts is a list of unrelated methods, and nobody can say what belongs in it. With the split, a Service is predictable (the same four methods for every resource) and an operation is easy to find: its class is named after it. An Action takes plain arguments, returns what its caller reports (the record, the rows deleted, whether a user was promoted), and can be called from a controller, a command, a job or a test.
 
 Actions are also preferred over Laravel's `Prunable` models and `model:prune`: an Action can delete in chunks, return what it deleted for the command to report, and work on tables that aren't models (like Sanctum's tokens through the broker).
 
+**Where the database is read and written.** Writes happen in Services and Actions only. Controllers, commands and middleware never write: the usage log middleware gathers what to log and hands it to the `RecordApiUsage` action. There is one named exception: **observers** write the audit log and the moderation history, because those rows are side effects of a model changing, whoever changed it ([section 10.2](#102-an-append-only-audit-log-written-by-observers)).
+
+Reads also happen where Laravel puts them: route model binding, validation rules (`Rule::exists()`, `Rule::unique()`, the custom rules), policies, Sanctum resolving the token, and model methods and scopes (`$user->ownedContentCount()`), which is how a Service, an Action and a Policy share a rule.
+
 **Advantages.**
-- Commands stay thin and testable.
+- Every Service looks the same, and every operation has a name.
+- Controllers, commands and middleware stay thin and testable.
 - One class, one job, one test file.
 
 **Disadvantages.**
-- Two homes for writes (Services and Actions). The rule is simple, though: endpoints use Services, everything else uses Actions.
+- More classes: each operation is its own file.
+- An endpoint and a command that change the same thing each have their own code (`PATCH /users/{user}` and `app:make-admin` both set `is_admin`), and a rule they share must move to the model.
+- Nothing in the class name marks an Action, so no test can catch an Action-like class placed outside `app/Actions`.
 
 **Example.**
 
@@ -533,7 +556,7 @@ final class PruneLogs
 
 Deleting a chunk at a time keeps each statement short, so SQLite's write lock is never held long and the API's own writes run between the chunks.
 
-**Where.** `app/Actions`. Create one with `php artisan make:class Actions/<Domain>/<Name>`. `tests/Arch/ActionsTest.php` checks that actions are final and have `handle()`.
+**Where.** `app/Actions`. Create one with `php artisan make:class Actions/<Domain>/<Name>`. `tests/Arch/ActionsTest.php` checks that actions are final, have `handle()` and are only used by controllers, middleware, commands and jobs. `tests/Arch/Http/MiddlewareTest.php` and `tests/Arch/Console/CommandsTest.php` forbid models and the `DB` facade in middleware and commands.
 
 ### 4.7 Models
 
@@ -542,13 +565,13 @@ Deleting a chunk at a time keeps each statement short, so SQLite's write lock is
 - Mass assignment is declared with `protected $fillable` and `$hidden` arrays, not with the `#[Fillable]` and `#[Hidden]` attributes.
 - Factories are linked with `#[UseFactory(PostFactory::class)]` on the model and `#[UseModel(Post::class)]` on the factory. Observers are attached with `#[ObservedBy]`.
 - Scopes are protected methods with the `#[Scope]` attribute.
-- Every query starts with `Model::query()`: `Post::query()->where(…)`, never `Post::where(…)`.
+- Every query on a model class starts with `Model::query()`: `Post::query()->where(…)`, `Post::query()->create(…)`, never a static shortcut such as `Post::where(…)`, `Post::find(…)`, `Post::create(…)` or `Post::all()`. This applies everywhere: the application, the seeders and the tests. A query that starts from a record goes through its relationship method (`$post->comments()->exists()`), which is just as visible.
 - Models have `@property` PHPDocs for every column, for static analysis.
 - Models are `final`, except `User`.
 
 **Why.**
 - `$fillable` arrays put the whole list of assignable columns in one visible place. They are also what the rest of the ecosystem expects (packages, tutorials).
-- `Model::query()` makes the start of a query explicit, gives the IDE and Larastan the right return type, and avoids the magic static calls.
+- `Model::query()` makes the start of a query explicit, so a reader sees at once where the code talks to the database. It also gives the IDE and Larastan the right return type, and avoids the magic static calls.
 - `#[Scope]` methods are the Laravel 12+ way to declare scopes, without the `scope` prefix.
 
 **Advantages.** Consistent, typed models that static analysis understands.
@@ -594,7 +617,7 @@ final class Post extends Model
 Post::query()->published()->paginate();
 ```
 
-**Where.** `app/Models`. `tests/Arch/ModelsTest.php` checks the UUIDs and forbids the `#[Fillable]` and `#[Hidden]` attributes. `.ai/rules/app.md` records the `Model::query()` rule.
+**Where.** `app/Models`. `tests/Arch/ModelsTest.php` checks the UUIDs, forbids the `#[Fillable]` and `#[Hidden]` attributes, and reads every PHP file in `app`, `database`, `routes` and `tests` to fail on a static query shortcut. `.ai/rules/app.md` records the `Model::query()` rule.
 
 ### 4.8 Model concerns for shared behaviour
 
@@ -777,7 +800,7 @@ throw ResourceInUseException::stillHas($tag, 'posts'); // → 409, "This tag can
 
 **Advantages.** No custom rendering code, and one place for each message.
 
-**Disadvantages.** The exceptions are tied to HTTP. A Service called from a command throws an HTTP exception too, which is acceptable here because commands show the message.
+**Disadvantages.** The exceptions are tied to HTTP. That's acceptable because Services, and the Actions that throw them (moderation), are only called by controllers. The Actions that commands call don't throw them.
 
 ### 5.6 Status codes
 
@@ -901,7 +924,7 @@ DB::statement('CREATE UNIQUE INDEX tags_created_by_name_unique ON tags (created_
 
 ### 7.2 Hand-written auth controllers, no starter kit
 
-**Decision.** Registering, logging in, logging out, the current user, email verification and password reset are plain controllers, requests and an `AuthService`, without Fortify, Breeze or Jetstream.
+**Decision.** Registering, logging in, logging out, the current user, email verification and password reset are plain controllers, requests and one Action per operation (`RegisterUser`, `LogInUser`, `ResetPassword`, … in `app/Actions/Auth`), without Fortify, Breeze or Jetstream. There is no auth Service: none of these is a base operation of a resource.
 
 **Why.** The starter kits are built around pages and sessions. An API needs a small subset of their features, and owning that code makes every step visible and testable.
 
@@ -1066,7 +1089,7 @@ final class PostPolicy
 
 ### 10.1 A usage log written after the response
 
-**Decision.** The global `LogApiRequests` middleware writes one row per `/api/v1` request to `api_request_logs`: the user (or `null`), the method, the route name and pattern, the status code and the duration. It writes in `terminate()`, after the response has been sent, and a failing write is reported without failing the request.
+**Decision.** The global `LogApiRequests` middleware records one row per `/api/v1` request in `api_request_logs`, through the `RecordApiUsage` action: the user (or `null`), the method, the route name and pattern, the status code and the duration. It writes in `terminate()`, after the response has been sent, and a failing write is reported without failing the request.
 
 **Why.** Usage statistics without an external service. Keeping the route *pattern* (`/api/v1/posts/{post}`) instead of the URL makes requests to one endpoint add up, and keeps ids, query strings and signatures out of the log. No body, header, token or IP address is stored.
 
@@ -1111,7 +1134,7 @@ In production, one cron entry runs `php artisan schedule:run` every minute.
 
 ### 11.1 Thin application commands
 
-**Decision.** Application commands are named `app:<verb>-<noun>`, declare their signature and description with the `#[Signature]` and `#[Description]` attributes, and inject the Service or Action they need into `handle()`. They never use models or the `DB` facade: they read their input, call one method, and report with `$this->components`.
+**Decision.** Application commands are named `app:<verb>-<noun>`, declare their signature and description with the `#[Signature]` and `#[Description]` attributes, and inject the Action they need into `handle()` ([section 4.6](#46-actions-for-specific-operations)). They never use models, the `DB` facade or a Service: they read their input, call one Action (or a few, one after the other), and report with `$this->components`.
 
 ```php
 // Simplified from app/Console/Commands/MakeAdminCommand.php
@@ -1119,27 +1142,29 @@ In production, one cron entry runs `php artisan schedule:run` every minute.
 #[Description('Grant admin rights to an existing user')]
 class MakeAdminCommand extends Command
 {
-    public function handle(UserService $userService): int
+    public function handle(PromoteUserToAdmin $promoteUserToAdmin): int
     {
         // Emails are stored in lowercase, so the input is lowercased, as in the Form Requests.
-        $user = $userService->findByEmail(Str::lower($this->argument('email')));
+        $email = Str::lower($this->argument('email'));
 
-        if ($user === null) {
-            $this->components->error('No user found with this email.');
+        try {
+            $promoted = $promoteUserToAdmin->handle($email);
+        } catch (ModelNotFoundException) {
+            $this->components->error("No user found with the email [{$email}].");
 
             return self::FAILURE;
         }
 
-        $userService->promoteToAdmin($user);
+        $this->components->info($promoted ? 'Promoted.' : 'Already an admin.');
 
         return self::SUCCESS;
     }
 }
 ```
 
-**Why.** The same reason as thin controllers: a command is another entry point, and the rules it uses must be the same as the API's.
+**Why.** The same reason as thin controllers: a command is only an entry point. It turns its input into one call and the result into output, and the work it starts can be tested on its own.
 
-**Where.** `app/Console/Commands`. `tests/Arch/Console/CommandsTest.php` forbids models and the `DB` facade in commands.
+**Where.** `app/Console/Commands`. `tests/Arch/Console/CommandsTest.php` forbids models and the `DB` facade in commands, and `tests/Arch/ServicesTest.php` keeps Services out of them.
 
 ### 11.2 A generator for services
 
@@ -1284,12 +1309,13 @@ Assertions use named helpers (`assertNotFound()`, not `assertStatus(404)`), and 
 | --- | --- |
 | `PresetsTest.php` | Pest's `php` (no debugging or deprecated functions), `security` (no insecure functions) and `laravel` (Laravel conventions, resource-only controllers) presets |
 | `Http/ControllersTest.php` | Controllers are final, extend the base controller and never use `DB` |
+| `Http/MiddlewareTest.php` | Middleware never use models or `DB` |
 | `Http/RequestsTest.php` | Form Requests are final, live in `Requests` and have `authorize()` |
 | `Http/ResourcesTest.php` | Resources are `JsonApiResource`s and live in `Resources` |
-| `ServicesTest.php` | Services are final, only used by controllers and commands, never read `auth()`; only services, actions and providers use `DB`; no repositories |
-| `ActionsTest.php` | Actions are final and have `handle()` |
-| `DtosTest.php` | DTOs are final, readonly, `Arrayable`, and only used by requests and services |
-| `ModelsTest.php` | Models use UUIDs and `$fillable` arrays; concerns are traits |
+| `ServicesTest.php` | Services are final, only used by controllers, never read `auth()`; only services, actions and providers use `DB`; no repositories |
+| `ActionsTest.php` | Actions are final, have `handle()` and are only used by controllers, middleware, commands and jobs |
+| `DtosTest.php` | DTOs are final, readonly, `Arrayable`, and only used by requests, services and actions |
+| `ModelsTest.php` | Models use UUIDs and `$fillable` arrays; concerns are traits; every query on a model class starts with `Model::query()` |
 | `PoliciesTest.php` | Policies are final and have `before()` |
 | `RulesTest.php` | Rules are final `ValidationRule`s |
 | `Console/CommandsTest.php` | Commands never use models or `DB` |
@@ -1381,8 +1407,8 @@ paths:
 
 # Services
 
-## One final Service per resource, no repositories
-Business rules, transactions and Eloquent queries live in one `final` service per resource …
+## One final Service per resource, for its base operations only, no repositories
+Each resource has one `final` service that lists, creates, updates and deletes it …
 ```
 
 **Why.** An assistant (or a new contributor) editing a controller needs the controller rules, not the whole manual. Rules close to the paths they govern are read when they matter.

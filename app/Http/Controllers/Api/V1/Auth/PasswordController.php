@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Actions\Auth\UpdatePassword;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Auth\UpdatePasswordRequest;
-use App\Services\Auth\AuthService;
 use Illuminate\Http\Response;
 
 final class PasswordController extends Controller
 {
     public function __construct(
-        private readonly AuthService $authService
+        private readonly UpdatePassword $updatePassword
     ) {}
 
     /**
@@ -21,7 +21,7 @@ final class PasswordController extends Controller
      */
     public function update(UpdatePasswordRequest $request): Response
     {
-        $this->authService->updatePassword($request->user(), $request->validated('password'));
+        $this->updatePassword->handle($request->user(), $request->validated('password'));
 
         return response()->noContent();
     }

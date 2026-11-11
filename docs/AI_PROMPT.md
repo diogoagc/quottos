@@ -219,7 +219,9 @@ Apply these rules to every class you write, now and later.
 - `#[UseFactory(XFactory::class)]` on the model, `#[UseModel(X::class)]` on the factory, `#[ObservedBy(…)]` for
   observers. Scopes are protected methods with `#[Scope]`.
 - `@property` PHPDoc for every column. Models are `final`, except `User`.
-- Every query starts with `Model::query()`, never a static shortcut like `Model::where()`.
+- Every query on a model class starts with `Model::query()`, in the app, the seeders and the tests, never a static
+  shortcut like `Model::where()`, `Model::find()`, `Model::create()` or `Model::all()`. A query from a record goes
+  through its relationship method (`$note->tags()->exists()`).
 - Shared behaviour is a trait in `app/Models/Concerns`. If records belong to users, create `HasCreator`: on
   `creating` it fills `created_by` with `auth()->id()` when empty, and it adds `creator(): BelongsTo`,
   `isOwnedBy(User $user): bool` and a protected `#[Scope] ownedBy(Builder $query, User $user)`.
@@ -237,21 +239,24 @@ Apply these rules to every class you write, now and later.
 **DTOs** (`app/Dtos/<Resource>/<Store|Update><Resource>Dto.php`)
 - `final readonly` classes implementing `Arrayable`, with a static `fromArray()` and a `toArray()` returning the
   columns to save. In Update DTOs, properties default to `null`, which means "not sent", and `toArray()` drops them.
-- Only Form Requests build DTOs, and only Services read them.
+- Only Form Requests build DTOs, and only Services and Actions read them.
 
 **Controllers** (`app/Http/Controllers/Api/V1`)
-- `final`, extend `App\Http\Controllers\Controller`, inject their Service as a `private readonly` promoted property.
+- `final`, extend `App\Http\Controllers\Controller`, inject their Service or their Action as a `private readonly` promoted
+  property. A resource controller calls its Service; a controller for a specific operation calls an Action.
 - Only resource methods: `index`, `show`, `store`, `update`, `destroy`. A non-CRUD action gets its own noun-named
   controller (logging in is `AccessTokenController@store`).
 - An action authorizes (via its Form Request, or `Gate::authorize('ability', $model)` first thing when it has
-  none), calls one Service method, and returns a resource, or `response()->noContent()` when there is nothing to
+  none), calls one Service method or one Action, and returns a resource, or `response()->noContent()` when there is nothing to
   return. Never a `{"message": …}` body, never the `can:` middleware.
 - Every action has a PHPDoc: first line a short summary (`Create a note.`), then a paragraph for API consumers
   (who may call it, what is refused). A `store` puts `/** @status 201 */` above its `return`.
 
 **Services** (`app/Services/<Resource>/<Resource>Service.php`)
-- One `final` service per resource holds the business rules, transactions and Eloquent queries. There is no
-  repository layer, and no class may end with `Repository`. Reused query pieces become model scopes.
+- One `final` service per resource holds its base operations and nothing else: `paginate()`, `create()`,
+  `update()` and `delete()`, with their business rules, transactions and Eloquent queries. Any other operation is
+  an Action. Only controllers call services. There is no repository layer, and no class may end with `Repository`. Reused
+  query pieces become model scopes.
 - Services receive the acting `User` as an argument and never use `auth()` or the `Auth` facade.
 - A write that reads, checks, then writes runs in `DB::transaction()`, re-reads its record inside it with
   `->lockForUpdate()`, and only then checks.
@@ -265,8 +270,13 @@ Apply these rules to every class you write, now and later.
 - Single records are deleted permanently with `forceDelete()`.
 
 **Actions** (`app/Actions/<Domain>/<Verb><Noun>.php`)
-- Database writes needed by commands, the scheduler or jobs live in a `final` class with one public `handle()`.
-  Commands never write themselves. Big deletes go a chunk at a time.
+- Everything that isn't listing, creating, updating or deleting a resource is an action: a `final` class with one
+  public `handle()` that does one named operation and returns what the caller reports (`LogInUser`,
+  `ResetPassword`, `PromoteUserToAdmin`, `PruneLogs`). Controllers for a specific operation, commands, jobs and
+  middleware call actions. Big deletes go a chunk at a time.
+- Database writes happen in services and actions only: controllers, commands and middleware never write. The one
+  exception is observers, which write the audit log and other history rows.
+- Services and actions never call each other: a rule both need goes on the model (a method or a scope).
 
 **Policies** (`app/Policies`)
 - `final`, auto-discovered. Start with `before(User $user, string $ability): ?bool` returning `true` for admins
@@ -286,8 +296,8 @@ Apply these rules to every class you write, now and later.
 custom validation rules are `final` classes implementing `ValidationRule` in `app/Rules`.
 
 **Commands** (`app/Console/Commands`)
-- Named `app:<verb>-<noun>`, with `#[Signature]` and `#[Description]` attributes. They inject a Service or an Action
-  into `handle()`, never use models or `DB`, and report with `$this->components`.
+- Named `app:<verb>-<noun>`, with `#[Signature]` and `#[Description]` attributes. They inject an Action into
+  `handle()`, never use models, `DB` or a service, and report with `$this->components`.
 - Add `make:service {name}`: a `MakeClassCommand` abstract base (namespace, path, stub, type name; it turns
   `Note/NoteService` into the folder and class) and a `MakeServiceCommand`, with `stubs/service.stub` producing an
   empty `final class`.
@@ -298,9 +308,10 @@ custom validation rules are `final` classes implementing `ValidationRule` in `ap
    `deleted_at` column). `password` has the `hashed` cast: never hash by hand.
 2. Create `final` `EnsureEmailIsVerified` middleware: `abort(403, 'Your email address is not verified.')` unless
    the user `instanceof MustVerifyEmail` and `hasVerifiedEmail()`. It's registered under the `verified` alias.
-3. An `AuthService` (register, login, logout, logout of all devices, change password, send and use a password
-   reset token, verify the email, resend the verification link) and a `UserService` (paginate, find by email,
-   update, promote to admin, delete, restore).
+3. One action per auth operation in `app/Actions/Auth`, and no auth service: `RegisterUser`, `LogInUser`,
+   `LogOutUser`, `LogOutAllDevices`, `UpdatePassword`, `SendPasswordResetToken`, `ResetPassword`, `VerifyEmail`
+   and `SendEmailVerificationLink`. A `UserService` (paginate, update, delete), and `RestoreUser` and
+   `PromoteUserToAdmin` actions in `app/Actions/User`.
 4. Routes, all named, in `routes/api.php` under `v1`:
 
    | Method and path | Controller | Middleware | Name |
@@ -330,14 +341,15 @@ custom validation rules are `final` classes implementing `ValidationRule` in `ap
      inside a transaction; an unknown email and a bad token get the same 422 on `token`.
    - Changing the email resets `email_verified_at` and sends a new link.
    - Deleting an account needs the `password` in the JSON body, revokes every token, and soft deletes the user and
-     every record they own in one transaction, giving the records the user's own `deleted_at` so `restore()` can
-     bring back exactly those. Single records are still deleted permanently.
+     every record they own in one transaction, giving the records the user's own `deleted_at` so the `RestoreUser`
+     action can bring back exactly those. Single records are still deleted permanently.
    - `UserPolicy`: `viewAny`, `update`, `delete` are admin-only (through `before()`), `view` is the user themselves.
      `UserResource` shows `email`, `email_verified_at` and `is_admin` only when the viewer `can('view')` the user.
    - The last admin can't be demoted or deleted: lock the admins with `lockForUpdate()` and throw
      `LastAdminException` (409).
-   - `php artisan app:make-admin {email}` promotes an existing user, through `UserService`. It lowercases the email
-     typed, since emails are stored in lowercase.
+   - `php artisan app:make-admin {email}` promotes an existing user through a `PromoteUserToAdmin` action, which
+     returns whether it promoted them and throws `ModelNotFoundException` for an unknown email. The command
+     lowercases the email typed, since emails are stored in lowercase.
 
 Check: every endpoint works with `curl`, and unverified users get a 403 everywhere but the routes above them.
 
@@ -384,7 +396,8 @@ Build the resource from "Your project" through every layer:
 2. If wanted, the usage log: an `api_request_logs` table (uuid, nullable `user_id` nulled on delete, `method`,
    `route_name`, `route_pattern`, `status_code`, `duration_ms`, indexed `created_at`, no `updated_at`), an
    `ApiRequestLog` model, and a `final` `LogApiRequests` middleware appended globally. It measures the duration in
-   `handle()` and writes the row in `terminate()` for requests to `api/v1` and `api/v1/*`, with
+   `handle()` and, in `terminate()`, hands the row to a `RecordApiUsage` action (middleware never write
+   themselves) for requests to `api/v1` and `api/v1/*`, with
    `$request->user('sanctum')`, the route name and `'/'.$route->uri()` (the pattern, never the real URL), inside
    `try { … } catch (Throwable $e) { report($e); }`. Nothing else is stored: no body, header, token or IP.
 3. If wanted, the audit log: an `audit_logs` table (uuid, nullable `actor_id`, indexed `event`,
@@ -440,10 +453,12 @@ Build the resource from "Your project" through every layer:
    debug); the security headers; the schedule; the Scramble document (it builds, references resolve).
 5. Architecture tests in `tests/Arch`, one file per layer: Pest's `php`, `security` and `laravel` presets;
    controllers final, extending `Controller`, never using `DB`; Form Requests final with `authorize()`; resources
-   extend `JsonApiResource`; services final, suffixed `Service`, only used by controllers and commands, never using
-   `auth` or the `Auth` facade; only services, actions and providers use `DB`; no class suffixed `Repository`;
-   actions final with `handle()`; DTOs final, readonly, `Arrayable`, with `fromArray()`, only used by requests and
-   services; models use `HasUuids` and never the `#[Fillable]`/`#[Hidden]` attributes; concerns are traits;
+   extend `JsonApiResource`; services final, suffixed `Service`, only used by controllers, never using `auth` or
+   the `Auth` facade; only services, actions and providers use `DB`; no class suffixed `Repository`; actions final
+   with `handle()`, only used by controllers, middleware, commands and jobs; middleware never use models or `DB`;
+   DTOs final, readonly, `Arrayable`, with `fromArray()`, only used by requests, services and actions; models use `HasUuids` and never the `#[Fillable]`/`#[Hidden]` attributes; concerns are traits; a test
+   that reads every PHP file in `app`, `database`, `routes` and `tests` and fails on a static query shortcut on a
+   model (a static call that isn't a real method of the model, or is `all`, `with`, `on` or `destroy`);
    policies final with `before()`; rules final `ValidationRule`s; commands never use models or `DB`. Each suffix
    (`Service`, `Request`, `Resource`, `Policy`, `Dto`, `Command`) is only used in its folder.
 

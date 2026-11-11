@@ -43,13 +43,6 @@ final class UserService
             ->withQueryString();
     }
 
-    public function findByEmail(string $email): ?User
-    {
-        return User::query()
-            ->where('email', $email)
-            ->first();
-    }
-
     /**
      * `is_admin` and `email_verified_at` aren't fillable, so they are set with forceFill().
      *
@@ -98,18 +91,10 @@ final class UserService
     }
 
     /**
-     * `is_admin` isn't fillable, so it is set with forceFill().
-     */
-    public function promoteToAdmin(User $user): void
-    {
-        $user->forceFill(['is_admin' => true])->save();
-    }
-
-    /**
      * Delete the account: revoke the user's access tokens, and soft delete the user with their authors, categories
      * and quotes, all in one transaction.
      *
-     * The content gets the user's own `deleted_at`, so `restore()` can tell it from content deleted at another time.
+     * The content gets the user's own `deleted_at`, so the `RestoreUser` action can tell it from content deleted at another time.
      * Its rows are updated in bulk, without model events or a new `updated_at`. The soft deleted user keeps their
      * email, so it can't be registered again.
      *
@@ -127,25 +112,6 @@ final class UserService
 
             foreach ($this->ownedContent($user) as $content) {
                 $content->toBase()->update(['deleted_at' => $user->deleted_at]);
-            }
-        });
-    }
-
-    /**
-     * Restore a deleted account with the content that was deleted with it.
-     *
-     * Only content whose `deleted_at` is the account's comes back: quotes, authors and categories the user deleted
-     * themselves were deleted permanently and are gone.
-     */
-    public function restore(User $user): void
-    {
-        DB::transaction(function () use ($user): void {
-            $deletedAt = $user->deleted_at;
-
-            $user->restore();
-
-            foreach ($this->ownedContent($user) as $content) {
-                $content->onlyTrashed()->where('deleted_at', $deletedAt)->toBase()->update(['deleted_at' => null]);
             }
         });
     }

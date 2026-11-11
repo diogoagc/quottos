@@ -2,17 +2,17 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Quote\ServeRandomQuote;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\QuoteResource;
 use App\Models\Quote;
-use App\Services\Quote\QuoteService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 final class RandomQuoteController extends Controller
 {
     public function __construct(
-        private readonly QuoteService $quoteService
+        private readonly ServeRandomQuote $serveRandomQuote
     ) {}
 
     /**
@@ -27,7 +27,7 @@ final class RandomQuoteController extends Controller
     {
         Gate::authorize('viewRandom', Quote::class);
 
-        $quote = $this->quoteService->random($request->user('sanctum'));
+        $quote = $this->serveRandomQuote->handle($request->user('sanctum'));
 
         return (new QuoteResource($quote))->includePreviouslyLoadedRelationships();
     }

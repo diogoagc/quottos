@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\ApiRequestLog;
+use App\Actions\Logs\RecordApiUsage;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -14,9 +14,15 @@ use Throwable;
  * It is global, so it also logs what never reaches a controller: unknown routes, 401s and 429s. The duration is
  * measured around the rest of the stack, and the row is written in `terminate()`, once the response has been sent, so
  * logging adds nothing to the response time. A failing write is reported and never breaks the request.
+ *
+ * The middleware only gathers what to log: the `RecordApiUsage` action writes the row.
  */
 final class LogApiRequests
 {
+    public function __construct(
+        private readonly RecordApiUsage $recordApiUsage,
+    ) {}
+
     /**
      * Handle an incoming request.
      *
@@ -46,7 +52,7 @@ final class LogApiRequests
         }
 
         try {
-            ApiRequestLog::query()->create([
+            $this->recordApiUsage->handle([
                 'user_id' => $request->user('sanctum')?->getAuthIdentifier(),
                 'method' => $request->getMethod(),
                 'route_name' => $request->route()?->getName(),

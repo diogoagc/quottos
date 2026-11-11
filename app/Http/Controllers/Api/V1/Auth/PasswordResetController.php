@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Actions\Auth\ResetPassword;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Auth\ResetPasswordRequest;
-use App\Services\Auth\AuthService;
 use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 
 final class PasswordResetController extends Controller
 {
     public function __construct(
-        private readonly AuthService $authService
+        private readonly ResetPassword $resetPassword
     ) {}
 
     /**
@@ -24,7 +24,7 @@ final class PasswordResetController extends Controller
      */
     public function store(ResetPasswordRequest $request): Response
     {
-        $this->authService->resetPassword($request->validated());
+        $this->resetPassword->handle($request->validated());
 
         return response()->noContent();
     }

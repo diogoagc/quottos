@@ -151,7 +151,7 @@ Authorization: Bearer 1|your-access-token
 - the account and all of its quotes, authors and categories disappear from the API at once;
 - the email address stays taken: nobody can register with it again, and the deleted account can't log in.
 
-The account and its content are kept in the database as **deleted** (soft deleted), with the same deletion date. That makes it possible for a developer to restore an account with exactly the content deleted with it (`UserService::restore()`; there is no endpoint for it). Quotes, authors and categories the user had deleted themselves are gone for good and don't come back.
+The account and its content are kept in the database as **deleted** (soft deleted), with the same deletion date. That makes it possible for a developer to restore an account with exactly the content deleted with it (the `RestoreUser` action; there is no endpoint for it). Quotes, authors and categories the user had deleted themselves are gone for good and don't come back.
 
 The **last admin** can't delete their account: there must always be at least one admin.
 

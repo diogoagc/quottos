@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Category\ModerateCategory;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Moderation\UpdateModerationRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
-use App\Services\Category\CategoryService;
 
 final class CategoryModerationController extends Controller
 {
     public function __construct(
-        private readonly CategoryService $categoryService
+        private readonly ModerateCategory $moderateCategory
     ) {}
 
     /**
@@ -22,7 +22,7 @@ final class CategoryModerationController extends Controller
      */
     public function update(UpdateModerationRequest $request, Category $category): CategoryResource
     {
-        $category = $this->categoryService->moderate($category, $request->user(), $request->payload());
+        $category = $this->moderateCategory->handle($category, $request->user(), $request->payload());
 
         return new CategoryResource($category);
     }

@@ -2,21 +2,16 @@
 
 namespace App\Services\Quote;
 
-use App\Dtos\Moderation\UpdateModerationDto;
 use App\Dtos\Quote\StoreQuoteDto;
 use App\Dtos\Quote\UpdateQuoteDto;
-use App\Enums\ModerationStatus;
 use App\Exceptions\ContentQuotaExceededException;
-use App\Exceptions\ModerationConflictException;
 use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\AllowedInclude;
-use Spatie\QueryBuilder\Exceptions\InvalidFilterQuery;
 use Spatie\QueryBuilder\QueryBuilder;
 
 final class QuoteService
@@ -57,30 +52,6 @@ final class QuoteService
             )
             ->paginate($perPage)
             ->withQueryString();
-    }
-
-    /**
-     * Pick one published quote at random, and record that it was served to the viewer (null for a guest).
-     *
-     * - Scope: only published quotes, whose author and categories are approved too, are picked.
-     * - Filters: none. Query Builder is given an empty list, so any `filter[…]` answers 400 like an unknown filter.
-     * - The author and categories are eager loaded, so the resource can always include them.
-     * - A serve is only recorded once a quote was picked: a 400 or a 404 records nothing.
-     *
-     * @throws ModelNotFoundException<Quote> when no quote is published.
-     * @throws InvalidFilterQuery when the request sends a filter.
-     */
-    public function random(?User $viewer): Quote
-    {
-        $quote = QueryBuilder::for(Quote::query()->published())
-            ->allowedFilters()
-            ->with(['author', 'categories'])
-            ->inRandomOrder()
-            ->firstOrFail();
-
-        $quote->serves()->create(['user_id' => $viewer?->getKey()]);
-
-        return $quote;
     }
 
     /**
@@ -146,39 +117,5 @@ final class QuoteService
     public function delete(Quote $quote): void
     {
         $quote->forceDelete();
-    }
-
-    /**
-     * Approve or reject the quote as the given admin.
-     *
-     * The decision is about the revision the admin reviewed, and only a pending quote can get one. The row is read
-     * again and locked first, so an edit saved in between makes the decision stale instead of approving content the
-     * admin never saw.
-     *
-     * @throws ModerationConflictException
-     */
-    public function moderate(Quote $quote, User $moderator, UpdateModerationDto $payload): Quote
-    {
-        return DB::transaction(function () use ($quote, $moderator, $payload): Quote {
-            $quote = Quote::query()->whereKey($quote->getKey())->lockForUpdate()->firstOrFail();
-
-            if ($quote->revision !== $payload->revision) {
-                throw ModerationConflictException::staleRevision($quote, $payload->revision);
-            }
-
-            if (! $quote->isPending()) {
-                throw ModerationConflictException::notPending($quote);
-            }
-
-            if ($payload->status === ModerationStatus::Approved) {
-                $quote->markAsApprovedBy($moderator);
-            } else {
-                $quote->markAsRejectedBy($moderator, $payload->rejectionReason);
-            }
-
-            $quote->save();
-
-            return $quote;
-        });
     }
 }

@@ -10,12 +10,9 @@ arch('services only live in the Services folder')
     ->not->toHaveSuffix('Service')
     ->ignoring('App\Services');
 
-arch('services are only used by controllers and commands')
+arch('services are only used by controllers')
     ->expect('App\Services')
-    ->toOnlyBeUsedIn([
-        'App\Http\Controllers',
-        'App\Console\Commands',
-    ]);
+    ->toOnlyBeUsedIn('App\Http\Controllers');
 
 arch('only services, actions and providers use the DB facade')
     ->expect('App')

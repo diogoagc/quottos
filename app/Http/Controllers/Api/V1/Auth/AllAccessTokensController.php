@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Actions\Auth\LogOutAllDevices;
 use App\Http\Controllers\Controller;
-use App\Services\Auth\AuthService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 final class AllAccessTokensController extends Controller
 {
     public function __construct(
-        private readonly AuthService $authService
+        private readonly LogOutAllDevices $logOutAllDevices
     ) {}
 
     /**
@@ -20,7 +20,7 @@ final class AllAccessTokensController extends Controller
      */
     public function destroy(Request $request): Response
     {
-        $this->authService->logoutAllDevices($request->user());
+        $this->logOutAllDevices->handle($request->user());
 
         return response()->noContent();
     }

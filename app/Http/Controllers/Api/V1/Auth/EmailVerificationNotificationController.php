@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Actions\Auth\SendEmailVerificationLink;
 use App\Http\Controllers\Controller;
-use App\Services\Auth\AuthService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 final class EmailVerificationNotificationController extends Controller
 {
     public function __construct(
-        private readonly AuthService $authService
+        private readonly SendEmailVerificationLink $sendEmailVerificationLink
     ) {}
 
     /**
@@ -21,7 +21,7 @@ final class EmailVerificationNotificationController extends Controller
      */
     public function store(Request $request): Response
     {
-        $this->authService->sendEmailVerificationLink($request->user());
+        $this->sendEmailVerificationLink->handle($request->user());
 
         return response()->noContent();
     }

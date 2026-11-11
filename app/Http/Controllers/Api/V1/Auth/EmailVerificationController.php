@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Actions\Auth\VerifyEmail;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Auth\VerifyEmailRequest;
-use App\Services\Auth\AuthService;
 use Illuminate\Http\Response;
 
 final class EmailVerificationController extends Controller
 {
     public function __construct(
-        private readonly AuthService $authService
+        private readonly VerifyEmail $verifyEmail
     ) {}
 
     /**
@@ -22,7 +22,7 @@ final class EmailVerificationController extends Controller
      */
     public function store(VerifyEmailRequest $request): Response
     {
-        $this->authService->verifyEmail($request->user());
+        $this->verifyEmail->handle($request->user());
 
         return response()->noContent();
     }

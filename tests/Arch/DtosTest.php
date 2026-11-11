@@ -15,9 +15,10 @@ arch('DTOs only live in the Dtos folder')
     ->not->toHaveSuffix('Dto')
     ->ignoring('App\Dtos');
 
-arch('DTOs are only built by form requests and read by services')
+arch('DTOs are only built by form requests and read by services and actions')
     ->expect('App\Dtos')
     ->toOnlyBeUsedIn([
         'App\Http\Requests',
         'App\Services',
+        'App\Actions',
     ]);
