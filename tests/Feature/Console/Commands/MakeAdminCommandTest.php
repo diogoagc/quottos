@@ -12,6 +12,16 @@ it('promotes a registered user to admin', function () {
     expect($user->fresh()->isAdmin())->toBeTrue();
 });
 
+it('finds the user whatever the case of the email typed', function () {
+    $user = User::factory()->create(['email' => 'jane@example.com']);
+
+    $this->artisan('app:make-admin', ['email' => 'Jane@Example.com'])
+        ->expectsOutputToContain('User [jane@example.com] is now an admin.')
+        ->assertSuccessful();
+
+    expect($user->fresh()->isAdmin())->toBeTrue();
+});
+
 it('leaves an admin unchanged', function () {
     User::factory()->admin()->create(['email' => 'jane@example.com']);
 

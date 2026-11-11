@@ -22,11 +22,14 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Console\Seeds\SeedCommand;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\JsonApi\JsonApiResource;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -52,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureApiDocs();
         $this->configureCommands();
+        $this->configureHealthCheck();
         $this->configureJsonApiResources();
         $this->configureModels();
         $this->configurePasswordDefaults();
@@ -169,11 +173,21 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Block `db:wipe` and `migrate:fresh` / `refresh` / `reset` / `rollback` in production.
+     * Block `db:wipe` and `migrate:fresh` / `refresh` / `reset` / `rollback` in production, and `db:seed` too: the
+     * seeders create accounts whose password is `password`. `--force` skips the confirmation, not this.
      */
     protected function configureCommands(): void
     {
         DB::prohibitDestructiveCommands($this->app->isProduction());
+        SeedCommand::prohibit($this->app->isProduction());
+    }
+
+    /**
+     * Make `/up` query the database, so it answers 500 instead of 200 when the database can't be read.
+     */
+    protected function configureHealthCheck(): void
+    {
+        Event::listen(DiagnosingHealth::class, fn (): array => DB::select('select 1'));
     }
 
     /**

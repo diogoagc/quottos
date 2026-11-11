@@ -3,10 +3,13 @@
 use App\Models\Author;
 use App\Models\Quote;
 use App\Models\User;
+use App\Providers\AppServiceProvider;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\LazyLoadingViolationException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -87,6 +90,41 @@ describe('api docs', function () {
 
         expect($response->json('paths./auth/user.delete.requestBody.content.application/json.schema.required'))->toBe(['password']);
         expect(collect($response->json('paths./auth/user.delete.parameters'))->pluck('name'))->not->toContain('password');
+    });
+});
+
+describe('commands', function () {
+    it('refuses to seed the database in production, even with --force', function () {
+        $this->app->detectEnvironment(fn (): string => 'production');
+        (fn () => $this->configureCommands())->call($this->app->getProvider(AppServiceProvider::class));
+
+        $this->artisan('db:seed', ['--force' => true])
+            ->expectsOutputToContain('This command is prohibited from running in this environment.')
+            ->assertFailed();
+
+        expect(User::query()->exists())->toBeFalse();
+    });
+});
+
+describe('health check', function () {
+    it('answers 200 on /up when the database can be read', function () {
+        $response = $this->getJson('/up');
+
+        $response->assertOk()->assertExactJson(['status' => 'up']);
+    });
+
+    it('answers 500 on /up and reports the error when the database cannot be read', function () {
+        Exceptions::fake();
+        config([
+            'app.debug' => false,
+            'database.connections.missing' => [...config('database.connections.sqlite'), 'database' => storage_path('framework/testing/missing.sqlite')],
+            'database.default' => 'missing',
+        ]);
+
+        $response = $this->getJson('/up');
+
+        $response->assertInternalServerError()->assertExactJson(['status' => 'down']);
+        Exceptions::assertReported(QueryException::class);
     });
 });
 

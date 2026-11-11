@@ -177,21 +177,25 @@ Route::prefix('v1')->group(function () {
 
 ### 3.5 SQLite everywhere, production included
 
-**Decision.** SQLite is the database in development, in the tests and, for now, in production. Transactions use the `IMMEDIATE` mode (`config/database.php`).
+**Decision.** SQLite is the database in development, in the tests and, for now, in production. It runs in WAL mode, and transactions use the `IMMEDIATE` mode (`config/database.php`).
 
-**Why.** For a small API, SQLite is fast, needs no server, and is backed up by copying a file. The same engine everywhere means a query that works locally works in production.
+**Why.** For a small API, SQLite is fast, needs no server, and is backed up with one command. The same engine everywhere means a query that works locally works in production.
 
-SQLite has one important difference: it ignores `lockForUpdate()`. A transaction that reads a row, checks something and then writes could act on a stale read when another request writes in between. In `IMMEDIATE` mode, a transaction takes the database's write lock as soon as it begins, so such transactions run one after the other.
+Nearly every request writes something: a row in the usage log, the token's last use, a quote serve. In SQLite's default journal, a write blocks every read, so those small writes would keep making every other request wait. In WAL (write-ahead logging) mode, a write goes to a separate `-wal` file first and is merged into the database later, so reads go on while it runs. Writes still take turns: a write waits up to 5 seconds (`busy_timeout`) for the lock before it fails. `synchronous` is `NORMAL`, which is safe in WAL mode and faster than the default `FULL`.
+
+SQLite has one more important difference: it ignores `lockForUpdate()`. A transaction that reads a row, checks something and then writes could act on a stale read when another request writes in between. In `IMMEDIATE` mode, a transaction takes the database's write lock as soon as it begins, so such transactions run one after the other.
 
 **Advantages.**
 - Zero setup for contributors: no database server, no credentials.
 - One file to back up and restore.
 - The tests run on the same engine as production.
+- Reads never wait for a write.
 
 **Disadvantages.**
 - One writer at a time. Fine for this API's traffic, a limit for a busy one.
 - `IMMEDIATE` makes every transaction take the write lock, even one that ends up only reading.
 - One server only: SQLite can't be shared by several application servers.
+- WAL keeps two more files next to the database (`-wal` and `-shm`), so PHP must be able to write to its folder, and a backup must use `sqlite3 .backup` instead of copying the file. WAL doesn't work on a network filesystem: set `DB_JOURNAL_MODE=delete` there.
 
 Moving to MySQL or PostgreSQL later needs no code change: the code uses Eloquent and the query builder, and the only raw SQL is `lower(name)`, in a validation rule and a unique index, which both support. The `lockForUpdate()` calls, which SQLite ignores, then start working too.
 
@@ -201,6 +205,9 @@ Moving to MySQL or PostgreSQL later needs no code change: the code uses Eloquent
 // config/database.php
 'sqlite' => [
     // ...
+    'busy_timeout' => env('DB_BUSY_TIMEOUT', 5000), // Laravel leaves these three null
+    'journal_mode' => env('DB_JOURNAL_MODE', 'wal'),
+    'synchronous' => env('DB_SYNCHRONOUS', 'normal'),
     'transaction_mode' => 'IMMEDIATE', // the default is DEFERRED
 ],
 ```
@@ -1034,10 +1041,24 @@ final class PostPolicy
 
 - `Password::defaults()` requires 12 characters, mixed case, letters, numbers and symbols, and checks the password against known breaches. Elsewhere, 2 characters are enough, to keep local testing fast.
 - `DB::prohibitDestructiveCommands()` blocks `db:wipe` and `migrate:fresh`, `refresh`, `reset` and `rollback`.
+- `SeedCommand::prohibit()` blocks `db:seed`, `--force` included: the seeders create accounts whose password is `password`.
 
-**Why.** Strong rules where they matter, convenience where they don't. One wrong command in production shouldn't erase the database.
+**Why.** Strong rules where they matter, convenience where they don't. One wrong command in production shouldn't erase the database, or add accounts anyone can log in to.
 
 **Where.** `AppServiceProvider::configurePasswordDefaults()` and `configureCommands()`.
+
+### 9.6 Argon2id password hashes
+
+**Decision.** Passwords are hashed with Argon2id instead of Laravel's default, bcrypt (`config/hashing.php`). The tests use a cheap Argon2id (`ARGON_MEMORY` and `ARGON_TIME` in `.env.testing`).
+
+**Why.** bcrypt only reads the first 72 bytes of a password and silently ignores the rest, so two long passwords that start the same way are the same password. Argon2id has no such limit, and it's the algorithm the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) recommends first. It was chosen before launch, while no password had been hashed yet: switching later means re-hashing each user's password the next time they log in.
+
+**Disadvantages.**
+- Each hash takes 64 MB of memory by default, on every register, login and password change.
+- PHP must be built with Argon2 support. The usual Linux packages and Herd are.
+- Laravel refuses a bcrypt hash once the driver is Argon2id, and the login then fails with an error. A local database seeded before the switch needs `php artisan migrate:fresh --seed`.
+
+**Where.** `config/hashing.php`. `tests/Feature/Config/HashingTest.php` checks that a password differing only after its 72nd byte is rejected.
 
 ---
 
@@ -1080,9 +1101,9 @@ In production, one cron entry runs `php artisan schedule:run` every minute.
 
 ### 10.4 Health check
 
-**Decision.** The application uses Laravel's built-in `/up` route (`health: '/up'` in `bootstrap/app.php`) instead of an API endpoint of its own.
+**Decision.** The application uses Laravel's built-in `/up` route (`health: '/up'` in `bootstrap/app.php`) instead of an API endpoint of its own. `AppServiceProvider::configureHealthCheck()` makes it query the database with `select 1`.
 
-**Why.** It already exists, answers without touching the API's middleware, and is what monitoring tools and Laravel's deployment tools expect.
+**Why.** It already exists, answers without touching the API's middleware, and is what monitoring tools and Laravel's deployment tools expect. On its own, `/up` answers 200 as long as PHP runs, even when the database file can't be read, so an uptime monitor would miss the one failure that breaks every endpoint. With the query, a broken database makes `/up` answer 500 (`{"status": "down"}` in JSON) and report the exception.
 
 ---
 
@@ -1100,7 +1121,8 @@ class MakeAdminCommand extends Command
 {
     public function handle(UserService $userService): int
     {
-        $user = $userService->findByEmail($this->argument('email'));
+        // Emails are stored in lowercase, so the input is lowercased, as in the Form Requests.
+        $user = $userService->findByEmail(Str::lower($this->argument('email')));
 
         if ($user === null) {
             $this->components->error('No user found with this email.');
@@ -1158,13 +1180,14 @@ class MakeAdminCommand extends Command
 | File | Change | Why |
 | --- | --- | --- |
 | `bootstrap/app.php` | `throttleApi()`, `trustHosts()`, two global middleware, `redirectGuestsTo(null)`, the `verified` alias, JSON errors | Sections [5.4](#54-one-error-format-rendered-in-one-place), [7.5](#75-401-and-403-instead-of-redirects), [9](#9-security-hardening), [10.1](#101-a-usage-log-written-after-the-response) |
-| `config/database.php` | SQLite `transaction_mode` set to `IMMEDIATE` | [Section 3.5](#35-sqlite-everywhere-production-included) |
+| `config/database.php` | SQLite in WAL mode, with a 5-second `busy_timeout`, `synchronous` set to `NORMAL` and `transaction_mode` to `IMMEDIATE` | [Section 3.5](#35-sqlite-everywhere-production-included) |
+| `config/hashing.php` | Published, `driver` set to `argon2id` | [Section 9.6](#96-argon2id-password-hashes) |
 | `config/cors.php` | Published, origins from `CORS_ALLOWED_ORIGINS`, no credentials | [Section 9.4](#94-cors-for-token-clients) |
 | `config/sanctum.php` | Published by `install:api`, `expiration` left `null` | [Section 7.3](#73-tokens-that-never-expire) |
 | `config/scramble.php` | Published, only `api/v1`, the overview, the security strategy | [Section 12](#12-api-documentation) |
 | `config/logs.php` | New: `retention_days` from `LOGS_RETENTION_DAYS` | [Section 10.3](#103-retention-and-scheduled-cleanups) |
-| `.env.example` | `APP_NAME`, `APP_URL=http://localhost:8000`, `CORS_ALLOWED_ORIGINS`, `LOGS_RETENTION_DAYS`, no `VITE_*` | `APP_URL` matches `php artisan serve`, so signed links work locally. Laravel's default `MAIL_MAILER=log` is kept: mails go to the log file |
-| `.env.testing` | New, committed: SQLite at `database/testing.sqlite`, array cache, mail and session, `sync` queue | [Section 14.2](#142-a-real-database) |
+| `.env.example` | `APP_NAME`, `APP_URL=http://localhost:8000`, `CORS_ALLOWED_ORIGINS`, `LOGS_RETENTION_DAYS`, no `VITE_*`, no `BCRYPT_ROUNDS` | `APP_URL` matches `php artisan serve`, so signed links work locally. Laravel's default `MAIL_MAILER=log` is kept: mails go to the log file. Passwords use Argon2id ([section 9.6](#96-argon2id-password-hashes)) |
+| `.env.testing` | New, committed: SQLite at `database/testing.sqlite`, array cache, mail and session, `sync` queue, a cheap Argon2id | [Section 14.2](#142-a-real-database) |
 | `phpunit.xml` | An `Arch` test suite, and no database override | The tests use `.env.testing`'s database |
 | `routes/web.php` | Only `/`, without the `web` group | [Section 3.4](#34-the-root-url-describes-the-api) |
 | `routes/console.php` | The daily schedule | [Section 10.3](#103-retention-and-scheduled-cleanups) |
@@ -1186,6 +1209,7 @@ public function boot(): void
 {
     $this->configureApiDocs();
     $this->configureCommands();
+    $this->configureHealthCheck();
     $this->configureJsonApiResources();
     $this->configureModels();
     $this->configurePasswordDefaults();

@@ -94,19 +94,27 @@ Check: `composer install` and `composer analyse` succeed.
 4. **Admins.** Add `$table->boolean('is_admin')->default(false)` to users. `is_admin` is not fillable; the model has
    `protected $attributes = ['is_admin' => false]`, a `boolean` cast and an `isAdmin(): bool` method.
 5. **SQLite everywhere.** Keep `DB_CONNECTION=sqlite`. In `config/database.php`, set the SQLite connection's
+   `busy_timeout` to `env('DB_BUSY_TIMEOUT', 5000)`, `journal_mode` to `env('DB_JOURNAL_MODE', 'wal')` and
+   `synchronous` to `env('DB_SYNCHRONOUS', 'normal')`, with this comment above them: nearly every request writes, and
+   in SQLite's default journal a write blocks every read; in WAL mode reads go on while one write runs, a write waits
+   up to 5 seconds for the lock, NORMAL is safe with WAL, and WAL doesn't work on a network filesystem. Set
    `transaction_mode` to `IMMEDIATE`, with this comment above it: SQLite ignores `lockForUpdate()`; IMMEDIATE takes
    the write lock when a transaction begins, so transactions that read, check and then write run one after the
    other.
 6. **Environment.** In `.env.example`: `APP_NAME=<app name>`, `APP_URL=http://localhost:8000`,
-   `CORS_ALLOWED_ORIGINS=*`, and `LOGS_RETENTION_DAYS=90` under a one-line comment. Create and commit
-   `.env.testing` with `APP_ENV=testing`, a generated `APP_KEY`, `APP_URL=http://localhost`, `BCRYPT_ROUNDS=4`,
+   `CORS_ALLOWED_ORIGINS=*`, and `LOGS_RETENTION_DAYS=90` under a one-line comment, and remove `BCRYPT_ROUNDS`.
+   Create and commit `.env.testing` with `APP_ENV=testing`, a generated `APP_KEY`, `APP_URL=http://localhost`,
+   `ARGON_MEMORY=1024` and `ARGON_TIME=1` under a comment saying a cheap Argon2id keeps the tests fast,
    `DB_CONNECTION=sqlite`, `DB_DATABASE=database/testing.sqlite`, `SESSION_DRIVER=array`, `CACHE_STORE=array`,
    `QUEUE_CONNECTION=sync`, `MAIL_MAILER=array`. In `phpunit.xml`, remove the `DB_CONNECTION` and `DB_DATABASE`
    env lines, and add an `Arch` test suite for `tests/Arch`.
 7. **CORS.** Publish `config/cors.php` (`php artisan config:publish cors`). `allowed_origins` is
    `array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', '*')))`, with a comment saying the API uses
    Bearer tokens, not cookies. `supports_credentials` stays `false`.
-8. **Nothing is queued.** Notifications are sent during the request. `composer dev` runs only `php artisan serve`.
+8. **Argon2id passwords.** Publish `config/hashing.php` (`php artisan config:publish hashing`). `driver` is
+   `env('HASH_DRIVER', 'argon2id')`, with a comment saying bcrypt only reads the first 72 bytes of a password and
+   silently ignores the rest.
+9. **Nothing is queued.** Notifications are sent during the request. `composer dev` runs only `php artisan serve`.
 
 Check: `php artisan migrate:fresh` works, and `GET /` answers the JSON document.
 
@@ -179,7 +187,11 @@ with a PHPDoc that says why it exists:
 
 - `configureApiDocs()`: `Gate::define('viewApiDocs', fn (?User $user): bool => true)` so the docs are public, then
   Scramble transformers (step 10).
-- `configureCommands()`: `DB::prohibitDestructiveCommands($this->app->isProduction())`.
+- `configureCommands()`: `DB::prohibitDestructiveCommands($this->app->isProduction())` and
+  `SeedCommand::prohibit($this->app->isProduction())`, because the seeders create accounts whose password is
+  `password`, and `--force` skips the confirmation.
+- `configureHealthCheck()`: `Event::listen(DiagnosingHealth::class, fn (): array => DB::select('select 1'))`, so
+  `/up` answers 500 instead of 200 when the database can't be read.
 - `configureJsonApiResources()`: `JsonApiResource::maxRelationshipDepth(1)`, because show endpoints leave
   `include` to the resource, and a nested include would show related records the policies never checked.
 - `configureModels()`: `Model::shouldBeStrict(! $this->app->isProduction())`.
@@ -324,7 +336,8 @@ custom validation rules are `final` classes implementing `ValidationRule` in `ap
      `UserResource` shows `email`, `email_verified_at` and `is_admin` only when the viewer `can('view')` the user.
    - The last admin can't be demoted or deleted: lock the admins with `lockForUpdate()` and throw
      `LastAdminException` (409).
-   - `php artisan app:make-admin {email}` promotes an existing user, through `UserService`.
+   - `php artisan app:make-admin {email}` promotes an existing user, through `UserService`. It lowercases the email
+     typed, since emails are stored in lowercase.
 
 Check: every endpoint works with `curl`, and unverified users get a 403 everywhere but the routes above them.
 

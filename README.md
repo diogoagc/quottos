@@ -149,6 +149,8 @@ The seeder creates two accounts with a verified email, both with the password `p
 | `admin@example.com` | Admin |
 | `test@example.com` | User |
 
+The seeder refuses to run in production, so these accounts never exist there. If your local database was seeded before passwords switched to Argon2id, run `php artisan migrate:fresh --seed` to start over: the old accounts can't log in.
+
 Log in with `POST /api/v1/auth/login` to get a token. To make any registered user an admin:
 
 ```bash

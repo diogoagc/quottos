@@ -38,9 +38,15 @@ return [
             'database' => env('DB_DATABASE', database_path('database.sqlite')),
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
-            'busy_timeout' => null,
-            'journal_mode' => null,
-            'synchronous' => null,
+            /*
+             * Nearly every request writes (the usage log, the token's last use, a quote serve), and in SQLite's default
+             * journal a write blocks every read. In WAL mode reads go on while one write runs. A write waits up to
+             * 5 seconds for the lock before failing with SQLITE_BUSY, and NORMAL is safe with WAL and faster than FULL.
+             * WAL doesn't work on a network filesystem: set DB_JOURNAL_MODE=delete there.
+             */
+            'busy_timeout' => env('DB_BUSY_TIMEOUT', 5000),
+            'journal_mode' => env('DB_JOURNAL_MODE', 'wal'),
+            'synchronous' => env('DB_SYNCHRONOUS', 'normal'),
             /*
              * SQLite ignores `lockForUpdate()`. IMMEDIATE takes the write lock when a transaction begins, so
              * transactions that read, check and then write (moderation, edits, deletes, the content quota) run one

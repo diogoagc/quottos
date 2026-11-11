@@ -31,7 +31,7 @@
 
 ## Verdict
 
-**Not ready yet, but close.** The code is in good shape and everything it was checked against passes. Two security bugs were confirmed, and both are now fixed ([S1](#s1), [S2](#s2)). The cleanups are scheduled, the logs have a retention period, and the missing indexes are added. The production setup still needs work: SQLite tuning, the cache store, real email, backups and the scheduler's cron entry. Nothing needs a redesign.
+**Not ready yet, but close.** The code is in good shape and everything it was checked against passes. Two security bugs were confirmed, and both are now fixed ([S1](#s1), [S2](#s2)). The cleanups are scheduled, the logs have a retention period, and the missing indexes are added. SQLite runs in WAL mode. The production setup still needs work: the cache store, real email, backups and the scheduler's cron entry. Nothing needs a redesign.
 
 | Check | Result |
 | --- | --- |
@@ -84,7 +84,7 @@
 
 #### Configuration
 
-- [ ] <a id="c1"></a>**C1. Tune SQLite for concurrent requests.**
+- [x] <a id="c1"></a>**C1. Tune SQLite for concurrent requests.** Done: `config/database.php` has the three lines below, and `tests/Feature/Config/DatabaseTest.php` checks the pragmas. `migrate:fresh --seed` ran three times in a row on a WAL database, with `PRAGMA integrity_check` answering `ok` each time.
 
   `config/database.php` hard-codes `busy_timeout`, `journal_mode` and `synchronous` to `null`, so production runs SQLite's default rollback journal, where a writer blocks every reader. And nearly every request writes:
   - the usage log row (`api_request_logs`);
@@ -176,7 +176,7 @@
 
 - [ ] <a id="i11"></a>**I11. Rate limit floods at the edge.** `LogApiRequests` writes a row in `terminate()` for every `/api/v1` request, including the ones the rate limiter refuses with `429`, so a flood still costs one SQLite write per request. Add a per-IP limit in nginx, set well above the app's own limits so it only stops floods ([2.7](#27-nginx-and-https)), or put a CDN or WAF in front ([S3](#s3)).
 
-- [ ] <a id="i12"></a>**I12. Make `/up` check the database.** `/up` answers `200` as long as PHP runs, even when the SQLite file can't be read. Listen to `Illuminate\Foundation\Events\DiagnosingHealth` and run `DB::select('select 1')`, so the uptime monitor notices a broken database.
+- [x] <a id="i12"></a>**I12. Make `/up` check the database.** Done: `configureHealthCheck()` listens to `DiagnosingHealth`. `/up` answers `200` as long as PHP runs, even when the SQLite file can't be read. Listen to `Illuminate\Foundation\Events\DiagnosingHealth` and run `DB::select('select 1')`, so the uptime monitor notices a broken database.
 
 - [ ] <a id="i13"></a>**I13. Only deploy what CI passed.** CI tests every push but deploys nothing. Either deploy by hand once CI is green, or add a job that runs after the tests on `main` and calls the deployment hook ([2.14](#214-using-laravel-forge-instead)).
 
@@ -189,10 +189,10 @@
 - [ ] <a id="e3"></a>**E3. Serve the docs without a session.** `config/scramble.php` adds the `web` group to `/docs/api` and `/docs/api.json`, so every visit to the public docs starts a session and sets a cookie for nothing. Scramble's own default is `[RestrictedDocsAccess::class]` alone, and the `viewApiDocs` gate already accepts guests. Use it, then check the docs page.
 - [ ] <a id="e4"></a>**E4. Tighten CORS once the clients are known.** `*` is safe with bearer tokens. When the clients are known, list them in `CORS_ALLOWED_ORIGINS`. `max_age` is `0`, so browsers send a preflight before every non-simple request. An hour (`3600`) avoids most of them.
 - [ ] <a id="e5"></a>**E5. Make the login take the same time either way.** `AuthService::login()` skips `Hash::check()` when no account has the email, so a wrong email answers faster than a wrong password. The impact is low, since registering already tells whether an email is taken. To even it out, check against a dummy hash, or wrap the check in `Illuminate\Support\Timebox`.
-- [ ] <a id="e6"></a>**E6. Mind bcrypt's 72 bytes.** bcrypt reads only the first 72 bytes of a password and silently ignores the rest. Before launch, no password has been hashed yet, so switching to Argon2id (`HASH_DRIVER=argon2id`) costs nothing now and avoids a migration later.
-- [ ] <a id="e7"></a>**E7. Lowercase the email in `app:make-admin`.** Emails are stored in lowercase, but the command looks the email up as typed, so `Jane@Example.com` answers "No user found".
+- [x] <a id="e6"></a>**E6. Mind bcrypt's 72 bytes.** Done: `config/hashing.php` is published with `argon2id` as the default driver, so `HASH_DRIVER` doesn't need setting. A local database seeded with bcrypt hashes needs `migrate:fresh --seed`. bcrypt reads only the first 72 bytes of a password and silently ignores the rest. Before launch, no password has been hashed yet, so switching to Argon2id (`HASH_DRIVER=argon2id`) costs nothing now and avoids a migration later.
+- [x] <a id="e7"></a>**E7. Lowercase the email in `app:make-admin`.** Done. Emails are stored in lowercase, but the command looks the email up as typed, so `Jane@Example.com` answers "No user found".
 - [ ] <a id="e8"></a>**E8. Stop request logging in maintenance mode.** `LogApiRequests::terminate()` runs for every request, the `503`s of `php artisan down` included, so the database keeps getting writes in maintenance mode. Skip the log when `app()->isDownForMaintenance()`. Until then, stop PHP-FPM during a restore ([2.10](#210-backups-and-restore)).
-- [ ] <a id="e9"></a>**E9. Keep the seeder out of production.** Make `DatabaseSeeder` refuse to run in production. `db:seed` asks for confirmation there, but `--force` skips it.
+- [x] <a id="e9"></a>**E9. Keep the seeder out of production.** Done: `configureCommands()` calls `SeedCommand::prohibit()` in production, so `db:seed` refuses to run there even with `--force`, and so does `migrate --seed`.
 - [ ] <a id="e10"></a>**E10. Take the pending updates.** `composer outdated --direct` lists `laravel/framework` 13.42.0, `laravel/sanctum` 4.4.0, `laravel/tinker` 3.1.0 and some dev tools. Dependabot will open them: merge them before launch.
 - [ ] <a id="e11"></a>**E11. Raise Larastan's level.** The roadmap plans it: level 6 now, one step at a time.
 
@@ -241,7 +241,7 @@ This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.
 
 ### 2.3 Prepare the code
 
-1. Fix the remaining blockers in code: [C1](#c1), and [S3](#s3) only if there's a proxy, with their tests.
+1. The only code blocker left is [S3](#s3), and only if there's a proxy.
 2. Run the quality gate, which runs the same steps as CI:
 
    ```bash
@@ -386,8 +386,6 @@ APP_FAKER_LOCALE=en_US
 
 APP_MAINTENANCE_DRIVER=file
 
-BCRYPT_ROUNDS=12
-
 LOG_CHANNEL=stack
 LOG_STACK=daily
 LOG_DAILY_DAYS=14
@@ -398,10 +396,7 @@ LOG_DEPRECATIONS_CHANNEL=null
 DB_CONNECTION=sqlite
 DB_DATABASE=/var/lib/quottos/database.sqlite
 DB_FOREIGN_KEYS=true
-# Read once C1 is in config/database.php.
-DB_JOURNAL_MODE=wal
-DB_BUSY_TIMEOUT=5000
-DB_SYNCHRONOUS=normal
+# WAL, a 5-second busy timeout and NORMAL sync are config/database.php's defaults (C1).
 
 # Only the API docs page uses a session.
 SESSION_DRIVER=file
@@ -598,7 +593,7 @@ Registering needs working email, which you need anyway.
    curl -X POST "<the link from the email>" -H "Accept: application/vnd.api+json" -H "Authorization: Bearer <token>"
    ```
 
-3. Make the account an admin. Type the email in lowercase ([E7](#e7)):
+3. Make the account an admin:
 
    ```bash
    sudo -iu quottos php /var/www/quottos/artisan app:make-admin you@example.com
@@ -730,7 +725,7 @@ After the first deployment, also run the whole flow by hand once: register with 
 
 | What | How |
 | --- | --- |
-| Uptime | An external monitor on `https://api.example.com/up` (it checks the database too, after [I12](#i12)) and on `/api/v1/quotes/random`, every minute |
+| Uptime | An external monitor on `https://api.example.com/up` (it checks the database too, [I12](#i12)) and on `/api/v1/quotes/random`, every minute |
 | Errors | Slack alerts or an error tracker ([I6](#i6)) |
 | Certificate | Certbot renews it. Most uptime monitors also warn before a certificate expires. |
 | Backups | Check that the bucket gets a new file every night, or have the backup cron ping a heartbeat monitor |
