@@ -15,7 +15,7 @@ Think of a restaurant. You (the client) don't walk into the kitchen (the server)
 Most APIs today are **web APIs**. The client sends an HTTP request to a URL, and the server answers with data, usually in **JSON**, a text format that programs in every language can read. Here's a real example, asking Quottos for a random quote:
 
 ```bash
-curl http://localhost:8000/api/v1/quotes/random
+curl http://localhost:8000/v1/quotes/random
 ```
 
 ```json
@@ -54,14 +54,14 @@ The client could be a website, a mobile app, a smartwatch or another server: the
 
 | Word | What it means | In Quottos |
 | --- | --- | --- |
-| **Endpoint** | One URL and method the API answers | `GET /api/v1/quotes/random` |
+| **Endpoint** | One URL and method the API answers | `GET /v1/quotes/random` |
 | **Request body** | The data a client sends, usually JSON | `{"content": "…", "author_id": "…"}` |
 | **Status code** | A number that says how the request went: `2xx` it worked, `4xx` the client made a mistake, `5xx` the server failed | `201` created, `404` not found, `429` too many requests |
 | **Authentication** | Proving who is asking, often with a secret **token** sent in a header | `Authorization: Bearer <token>` |
 | **Authorization** | Deciding what the caller may do | Only admins can approve quotes |
 | **Rate limit** | A cap on how many requests a caller can make, to keep the API fair and safe | 60 requests a minute |
 | **Pagination** | Splitting a long list into pages | `GET /quotes?page=2` |
-| **Versioning** | Keeping old clients working when the API changes, often with a version in the URL | `/api/v1` |
+| **Versioning** | Keeping old clients working when the API changes, often with a version in the URL | `/v1` |
 | **Documentation** | The "menu": every endpoint, what it takes and what it answers, often as an **OpenAPI** document | `/docs/api` |
 | **JSON:API** | A standard shape for JSON responses, so clients know where to find the data | `{"data": {"type", "id", "attributes"}}` |
 
@@ -92,13 +92,13 @@ What it does:
 - **Safe by default**: rate limits, private data hidden from everyone else, security headers, an audit log and a usage log.
 - **Self-documenting**: an interactive reference generated from the code.
 
-How it's built: versioned endpoints under `/api/v1`, [JSON:API](https://jsonapi.org/) responses, [Sanctum](https://laravel.com/docs/sanctum) tokens, Policies for every permission, thin controllers over services, more than 750 [Pest](https://pestphp.com/) tests including architecture tests, [Larastan](https://github.com/larastan/larastan) static analysis, and CI on every push.
+How it's built: versioned endpoints under `/v1`, [JSON:API](https://jsonapi.org/) responses, [Sanctum](https://laravel.com/docs/sanctum) tokens, Policies for every permission, thin controllers over services, more than 750 [Pest](https://pestphp.com/) tests including architecture tests, [Larastan](https://github.com/larastan/larastan) static analysis, and CI on every push.
 
 <!-- Replace the API documentation link below with its live URL. -->
 
 | Read this | To learn |
 | --- | --- |
-| [**API documentation**](https://quottos.example.com/docs/api) | Every endpoint, with its fields, responses and errors, and a console to try them. Once installed locally, it's also at [http://localhost:8000/docs/api](http://localhost:8000/docs/api). |
+| [**API documentation**](https://api.quottos.com/docs/api) | Every endpoint, with its fields, responses and errors, and a console to try them. Once installed locally, it's also at [http://localhost:8000/docs/api](http://localhost:8000/docs/api). |
 | [**How Quottos works**](docs/QUOTTOS.md) | The business rules: what guests, users and admins can do, moderation, who sees what, limits, and what is recorded. |
 | [**Architecture and decisions**](docs/ARCHITECTURE.md) | Every choice about the code: its organization, patterns, Laravel configuration, security, tests and tooling, each with its reasons, advantages and disadvantages. |
 | [**Build your own API like this one**](docs/AI_PROMPT.md) | A prompt for an AI assistant that turns a clean Laravel installation into an API organized exactly like Quottos, without its business logic. |
@@ -135,10 +135,10 @@ composer dev          # serves the API at http://localhost:8000
 Then try it:
 
 ```bash
-curl http://localhost:8000/api/v1/quotes/random
+curl http://localhost:8000/v1/quotes/random
 ```
 
-The API is at `http://localhost:8000/api/v1`, and its documentation at [http://localhost:8000/docs/api](http://localhost:8000/docs/api).
+The API is at `http://localhost:8000/v1`, and its documentation at [http://localhost:8000/docs/api](http://localhost:8000/docs/api).
 
 ### Accounts to try
 
@@ -151,7 +151,7 @@ The seeder creates two accounts with a verified email, both with the password `p
 
 The seeder refuses to run in production, so these accounts never exist there. If your local database was seeded before passwords switched to Argon2id, run `php artisan migrate:fresh --seed` to start over: the old accounts can't log in.
 
-Log in with `POST /api/v1/auth/login` to get a token. To make any registered user an admin:
+Log in with `POST /v1/auth/login` to get a token. To make any registered user an admin:
 
 ```bash
 php artisan app:make-admin jane@example.com
@@ -165,7 +165,7 @@ Everything is set in the `.env` file, created from [`.env.example`](.env.example
 | --- | --- | --- |
 | `APP_URL` | `http://localhost:8000` | The address the API is served at. Links in emails are built from it, so it must match. |
 | `MAIL_MAILER` | `log` | How emails are sent. With `log`, they're written to `storage/logs/laravel.log`: copy the verification link or reset token from there. |
-| `CORS_ALLOWED_ORIGINS` | `*` | The websites allowed to call the API from a browser, separated by commas. |
+| `CORS_ALLOWED_ORIGINS` | `*` | The websites allowed to call the API from a browser, separated by commas, e.g. `https://quottos.com,https://www.quottos.com`. `*` allows all of them. |
 | `LOGS_RETENTION_DAYS` | `90` | How many days the usage log is kept. `null` keeps it forever. |
 
 To receive emails in a real inbox locally, run a mail catcher such as [Mailpit](https://mailpit.axllent.org/) and set `MAIL_MAILER=smtp`, `MAIL_HOST=127.0.0.1` and `MAIL_PORT=1025`.

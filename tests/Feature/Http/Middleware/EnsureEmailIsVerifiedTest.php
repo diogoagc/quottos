@@ -69,7 +69,7 @@ it('protects every route that needs a token, except the ones that verifying the 
     ];
 
     $routesWithoutCheck = collect(Route::getRoutes()->getRoutes())
-        ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'api/'))
+        ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'v1/'))
         ->filter(fn (RoutingRoute $route): bool => in_array('auth:sanctum', $route->gatherMiddleware(), true))
         ->reject(fn (RoutingRoute $route): bool => in_array($route->getName(), $reachableUnverified, true))
         ->reject(fn (RoutingRoute $route): bool => in_array(EnsureEmailIsVerified::class, Route::gatherRouteMiddleware($route), true))

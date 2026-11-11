@@ -19,7 +19,7 @@ it('logs a guest request without a user', function () {
         ->user_id->toBeNull()
         ->method->toBe('GET')
         ->route_name->toBe('quotes.random')
-        ->route_pattern->toBe('/api/v1/quotes/random')
+        ->route_pattern->toBe('/v1/quotes/random')
         ->status_code->toBe(200)
         ->duration_ms->toBeGreaterThanOrEqual(0)
         ->created_at->toEqual(now())
@@ -54,7 +54,7 @@ it('logs a failed request with its status', function (Closure $request, int $sta
 })->with([
     'unauthorized' => [fn ($test) => $test->getJson(route('quotes.index')), 401, 'quotes.index'],
     'validation error' => [fn ($test) => $test->postJson(route('auth.login')), 422, 'auth.login'],
-    'unknown route' => [fn ($test) => $test->getJson('api/v1/unknown/route'), 404, null],
+    'unknown route' => [fn ($test) => $test->getJson('v1/unknown/route'), 404, null],
 ]);
 
 it('stores the route pattern, never the URL with its ids or query string', function () {
@@ -64,7 +64,7 @@ it('stores the route pattern, never the URL with its ids or query string', funct
     $this->getJson(route('authors.show', [$author, 'include' => 'quotes']))->assertOk();
 
     $log = ApiRequestLog::query()->sole();
-    expect($log->route_pattern)->toBe('/api/v1/authors/{author}')
+    expect($log->route_pattern)->toBe('/v1/authors/{author}')
         ->and(json_encode($log->getAttributes()))->not->toContain($author->id)
         ->not->toContain('include');
 });

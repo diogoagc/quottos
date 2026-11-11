@@ -15,12 +15,16 @@ return [
     |
     */
 
-    'paths' => ['api/*', 'sanctum/csrf-cookie'],
+    /*
+     * The API routes have no `/api` prefix (see `bootstrap/app.php`), so the CORS headers go on `/v1` instead of
+     * Laravel's default `api/*`.
+     */
+    'paths' => ['v1/*', 'sanctum/csrf-cookie'],
 
     'allowed_methods' => ['*'],
 
     /*
-     * Comma-separated origins that may call the API from a browser, e.g. "https://app.example.com,https://admin.example.com".
+     * Comma-separated origins that may call the API from a browser, e.g. "https://quottos.com,https://www.quottos.com".
      * Every origin is allowed by default: the API uses Bearer tokens instead of cookies, so a page on another origin
      * can only send a token it already holds.
      */

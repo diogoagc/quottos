@@ -54,7 +54,7 @@
 
 - [x] <a id="s1"></a>**S1. A nested `include` leaked other users' unpublished quotes.** Fixed.
 
-  `GET /api/v1/quotes/{id}?include=author.quotes` on another user's **published** quote returns every quote of that author in `included`, pending and rejected ones too, with their `content` and `rejection_reason`. `include=categories.quotes` does the same through the categories, and deeper paths (`author.quotes.categories`) show unapproved categories. Any verified user can do it. A test confirmed it: another user's rejected quote and its rejection reason came back.
+  `GET /v1/quotes/{id}?include=author.quotes` on another user's **published** quote returns every quote of that author in `included`, pending and rejected ones too, with their `content` and `rejection_reason`. `include=categories.quotes` does the same through the categories, and deeper paths (`author.quotes.categories`) show unapproved categories. Any verified user can do it. A test confirmed it: another user's rejected quote and its rejection reason came back.
 
   **Why:** the list endpoints check `include` with Spatie Query Builder (`allowedIncludes`), so `author.quotes` answers `400` there. The show endpoints (`show`, and the responses of `store`, `update` and moderation) don't go through Query Builder. Laravel's `JsonApiResource` reads `include` itself and loads every path the resources' `$relationships` allow, up to 5 levels deep (`JsonApiResource::$maxRelationshipDepth`). The policy only checked the top-level quote. The random quote is not affected, because `includePreviouslyLoadedRelationships()` ignores the query string.
 
@@ -64,7 +64,7 @@
 
 - [x] <a id="s2"></a>**S2. The `Host` header could poison the password reset email.** Fixed in the app; the nginx part is in [2.7](#27-nginx-and-https).
 
-  During a request, Laravel builds every URL from the request's `Host` header, not from `APP_URL`. Anyone can send `POST /api/v1/auth/forgot-password` for a victim's email with `Host: evil.example`. The victim then gets a genuine email, from your domain, that tells them to send their reset token to `POST http://evil.example/api/v1/auth/reset-password`. A victim who follows it hands over their account. A test confirmed it: the email said exactly that. The verification link and the links in `/` are built the same way.
+  During a request, Laravel builds every URL from the request's `Host` header, not from `APP_URL`. Anyone can send `POST /v1/auth/forgot-password` for a victim's email with `Host: evil.example`. The victim then gets a genuine email, from your domain, that tells them to send their reset token to `POST http://evil.example/v1/auth/reset-password`. A victim who follows it hands over their account. A test confirmed it: the email said exactly that. The verification link and the links in `/` are built the same way.
 
   The README already said "The links point to `APP_URL`". Now they do.
 
@@ -174,7 +174,7 @@
 
 - [ ] <a id="i10"></a>**I10. Rotate the logs.** `LOG_STACK=single` writes one `laravel.log` that grows forever. Use `LOG_STACK=daily` with `LOG_DAILY_DAYS=14`, and `LOG_LEVEL=warning` (or `error`).
 
-- [ ] <a id="i11"></a>**I11. Rate limit floods at the edge.** `LogApiRequests` writes a row in `terminate()` for every `/api/v1` request, including the ones the rate limiter refuses with `429`, so a flood still costs one SQLite write per request. Add a per-IP limit in nginx, set well above the app's own limits so it only stops floods ([2.7](#27-nginx-and-https)), or put a CDN or WAF in front ([S3](#s3)).
+- [ ] <a id="i11"></a>**I11. Rate limit floods at the edge.** `LogApiRequests` writes a row in `terminate()` for every `/v1` request, including the ones the rate limiter refuses with `429`, so a flood still costs one SQLite write per request. Add a per-IP limit in nginx, set well above the app's own limits so it only stops floods ([2.7](#27-nginx-and-https)), or put a CDN or WAF in front ([S3](#s3)).
 
 - [x] <a id="i12"></a>**I12. Make `/up` check the database.** Done: `configureHealthCheck()` listens to `DiagnosingHealth`. `/up` answers `200` as long as PHP runs, even when the SQLite file can't be read. Listen to `Illuminate\Foundation\Events\DiagnosingHealth` and run `DB::select('select 1')`, so the uptime monitor notices a broken database.
 
@@ -581,7 +581,7 @@ Registering needs working email, which you need anyway.
 1. Register with your own email:
 
    ```bash
-   curl -X POST https://api.example.com/api/v1/auth/register \
+   curl -X POST https://api.example.com/v1/auth/register \
      -H "Accept: application/vnd.api+json" -H "Content-Type: application/json" \
      -d '{"name": "Your Name", "email": "you@example.com", "password": "<strong password>", "password_confirmation": "<strong password>"}'
    ```
@@ -704,13 +704,13 @@ curl -si https://api.example.com/ | head -20
 curl -si https://api.example.com/up | head -1
 
 # A published quote, or a 404 until an admin publishes one.
-curl -si https://api.example.com/api/v1/quotes/random -H "Accept: application/vnd.api+json"
+curl -si https://api.example.com/v1/quotes/random -H "Accept: application/vnd.api+json"
 
 # An unknown route answers a JSON:API 404, without a "meta" trace (APP_DEBUG is off).
-curl -s https://api.example.com/api/v1/nope
+curl -s https://api.example.com/v1/nope
 
 # The security headers are there, HSTS included.
-curl -sI https://api.example.com/api/v1/quotes/random | grep -i -E 'strict-transport|content-security|x-content-type|x-frame'
+curl -sI https://api.example.com/v1/quotes/random | grep -i -E 'strict-transport|content-security|x-content-type|x-frame'
 
 # Another Host gets no answer, a 421 or a 400: never a 200 with evil.example in the links (S2).
 curl -si https://api.example.com/ -H "Host: evil.example" | head -5
@@ -719,13 +719,13 @@ curl -si https://api.example.com/ -H "Host: evil.example" | head -5
 curl -s -o /dev/null -w "%{http_code}\n" https://api.example.com/docs/api
 ```
 
-After the first deployment, also run the whole flow by hand once: register with a real mailbox, receive and use the verification link, log in, create an author, a category and a quote, approve the three as an admin, and get the quote from `/api/v1/quotes/random`.
+After the first deployment, also run the whole flow by hand once: register with a real mailbox, receive and use the verification link, log in, create an author, a category and a quote, approve the three as an admin, and get the quote from `/v1/quotes/random`.
 
 ### 2.13 Monitoring
 
 | What | How |
 | --- | --- |
-| Uptime | An external monitor on `https://api.example.com/up` (it checks the database too, [I12](#i12)) and on `/api/v1/quotes/random`, every minute |
+| Uptime | An external monitor on `https://api.example.com/up` (it checks the database too, [I12](#i12)) and on `/v1/quotes/random`, every minute |
 | Errors | Slack alerts or an error tracker ([I6](#i6)) |
 | Certificate | Certbot renews it. Most uptime monitors also warn before a certificate expires. |
 | Backups | Check that the bucket gets a new file every night, or have the backup cron ping a heartbeat monitor |

@@ -128,11 +128,11 @@ Each layer has one job, and architecture tests ([section 14.5](#145-architecture
 
 See [section 15.4](#154-dependencies-always-latest-with-caret-constraints) for how updates are done.
 
-### 3.3 Versioned routes under /api/v1
+### 3.3 Versioned routes under /v1
 
-**Decision.** Every endpoint lives under `/api/v1`. Controllers and Form Requests live in `Api\V1` namespaces (`app/Http/Controllers/Api/V1`, `app/Http/Requests/Api/V1`).
+**Decision.** Every endpoint lives under `/v1`, without Laravel's usual `/api` prefix: `bootstrap/app.php` passes `apiPrefix: ''` to `withRouting()`. Controllers and Form Requests live in `Api\V1` namespaces (`app/Http/Controllers/Api/V1`, `app/Http/Requests/Api/V1`).
 
-**Why.** Clients can't all upgrade at the same time. When a breaking change is needed, a `v2` can live next to `v1` with its own controllers and requests, while models, services and policies are shared.
+**Why.** The application is only an API and is served on its own subdomain, `https://api.quottos.com`, so an `/api` prefix would say the same thing twice. Clients can't all upgrade at the same time. When a breaking change is needed, a `v2` can live next to `v1` with its own controllers and requests, while models, services and policies are shared.
 
 **Advantages.**
 - Breaking changes have a clear place to go.
@@ -145,7 +145,7 @@ See [section 15.4](#154-dependencies-always-latest-with-caret-constraints) for h
 **Example.**
 
 ```php
-// routes/api.php: Laravel already prefixes this file with /api
+// routes/api.php: bootstrap/app.php sets apiPrefix to '', so this file has no /api prefix
 Route::prefix('v1')->group(function () {
     Route::apiResource('posts', PostController::class);
 });
@@ -160,7 +160,7 @@ Route::prefix('v1')->group(function () {
     "meta": { "name": "Quottos API", "version": "v1" },
     "links": {
         "self": "http://localhost:8000",
-        "api": "http://localhost:8000/api/v1",
+        "api": "http://localhost:8000/v1",
         "docs": "http://localhost:8000/docs/api",
         "openapi": "http://localhost:8000/docs/api.json"
     }
@@ -747,7 +747,7 @@ One adjustment: `AppServiceProvider::configureQueryBuilder()` hides the `fields`
 
 ### 5.4 One error format, rendered in one place
 
-**Decision.** Every error under `/api` is a JSON:API error document, whatever the `Accept` header says, and it's built in one place: the `respond()` hook in `bootstrap/app.php`.
+**Decision.** Every error under `/v1` is a JSON:API error document, whatever the `Accept` header says, and it's built in one place: the `respond()` hook in `bootstrap/app.php`.
 
 ```json
 {
@@ -1054,7 +1054,7 @@ final class PostPolicy
 
 ### 9.4 CORS for token clients
 
-**Decision.** `config/cors.php` allows the origins in `CORS_ALLOWED_ORIGINS` (every origin, `*`, by default), with `supports_credentials` off.
+**Decision.** `config/cors.php` allows the origins in `CORS_ALLOWED_ORIGINS`, a comma-separated list such as `https://quottos.com,https://www.quottos.com` (every origin, `*`, by default), with `supports_credentials` off. Its `paths` are `v1/*` instead of Laravel's `api/*`, since the routes have no `/api` prefix.
 
 **Why.** The API uses Bearer tokens, not cookies, so a page on another origin can only send a token it already has. Restricting origins is still possible per environment.
 
@@ -1089,9 +1089,9 @@ final class PostPolicy
 
 ### 10.1 A usage log written after the response
 
-**Decision.** The global `LogApiRequests` middleware records one row per `/api/v1` request in `api_request_logs`, through the `RecordApiUsage` action: the user (or `null`), the method, the route name and pattern, the status code and the duration. It writes in `terminate()`, after the response has been sent, and a failing write is reported without failing the request.
+**Decision.** The global `LogApiRequests` middleware records one row per `/v1` request in `api_request_logs`, through the `RecordApiUsage` action: the user (or `null`), the method, the route name and pattern, the status code and the duration. It writes in `terminate()`, after the response has been sent, and a failing write is reported without failing the request.
 
-**Why.** Usage statistics without an external service. Keeping the route *pattern* (`/api/v1/posts/{post}`) instead of the URL makes requests to one endpoint add up, and keeps ids, query strings and signatures out of the log. No body, header, token or IP address is stored.
+**Why.** Usage statistics without an external service. Keeping the route *pattern* (`/v1/posts/{post}`) instead of the URL makes requests to one endpoint add up, and keeps ids, query strings and signatures out of the log. No body, header, token or IP address is stored.
 
 **Disadvantages.** One insert per request, and a table that grows with traffic, hence the retention ([section 10.3](#103-retention-and-scheduled-cleanups)).
 
@@ -1182,7 +1182,7 @@ class MakeAdminCommand extends Command
 - Each rule of an Index Form Request has a one-line PHPDoc that becomes the parameter's description.
 - `/** @status 201 */` above a `return` documents a `201 Created`.
 - `AppServiceProvider::configureApiDocs()` adds what Scramble can't infer: the `429` with its `Retry-After` header on every operation, the `400` of the lists, the `403` of unverified users, the JSON:API error schema for every error, and the body of a `DELETE` that takes one.
-- `config/scramble.php` documents only `api/v1`, holds the overview shown on the docs home page, and uses `MiddlewareAuthSecurityStrategy`, which marks every route behind `auth:sanctum` as needing a Bearer token.
+- `config/scramble.php` documents only `v1`, holds the overview shown on the docs home page, and uses `MiddlewareAuthSecurityStrategy`, which marks every route behind `auth:sanctum` as needing a Bearer token.
 
 **Why.** Hand-written API docs drift from the code. Generated docs can't, and writing them as PHPDoc keeps the explanation next to the code it explains.
 
@@ -1204,12 +1204,12 @@ class MakeAdminCommand extends Command
 
 | File | Change | Why |
 | --- | --- | --- |
-| `bootstrap/app.php` | `throttleApi()`, `trustHosts()`, two global middleware, `redirectGuestsTo(null)`, the `verified` alias, JSON errors | Sections [5.4](#54-one-error-format-rendered-in-one-place), [7.5](#75-401-and-403-instead-of-redirects), [9](#9-security-hardening), [10.1](#101-a-usage-log-written-after-the-response) |
+| `bootstrap/app.php` | `apiPrefix: ''`, `throttleApi()`, `trustHosts()`, two global middleware, `redirectGuestsTo(null)`, the `verified` alias, JSON errors | Sections [5.4](#54-one-error-format-rendered-in-one-place), [7.5](#75-401-and-403-instead-of-redirects), [9](#9-security-hardening), [10.1](#101-a-usage-log-written-after-the-response) |
 | `config/database.php` | SQLite in WAL mode, with a 5-second `busy_timeout`, `synchronous` set to `NORMAL` and `transaction_mode` to `IMMEDIATE` | [Section 3.5](#35-sqlite-everywhere-production-included) |
 | `config/hashing.php` | Published, `driver` set to `argon2id` | [Section 9.6](#96-argon2id-password-hashes) |
-| `config/cors.php` | Published, origins from `CORS_ALLOWED_ORIGINS`, no credentials | [Section 9.4](#94-cors-for-token-clients) |
+| `config/cors.php` | Published, `paths` on `v1/*`, origins from `CORS_ALLOWED_ORIGINS`, no credentials | [Section 9.4](#94-cors-for-token-clients) |
 | `config/sanctum.php` | Published by `install:api`, `expiration` left `null` | [Section 7.3](#73-tokens-that-never-expire) |
-| `config/scramble.php` | Published, only `api/v1`, the overview, the security strategy | [Section 12](#12-api-documentation) |
+| `config/scramble.php` | Published, only `v1`, the overview, the security strategy | [Section 12](#12-api-documentation) |
 | `config/logs.php` | New: `retention_days` from `LOGS_RETENTION_DAYS` | [Section 10.3](#103-retention-and-scheduled-cleanups) |
 | `.env.example` | `APP_NAME`, `APP_URL=http://localhost:8000`, `CORS_ALLOWED_ORIGINS`, `LOGS_RETENTION_DAYS`, no `VITE_*`, no `BCRYPT_ROUNDS` | `APP_URL` matches `php artisan serve`, so signed links work locally. Laravel's default `MAIL_MAILER=log` is kept: mails go to the log file. Passwords use Argon2id ([section 9.6](#96-argon2id-password-hashes)) |
 | `.env.testing` | New, committed: SQLite at `database/testing.sqlite`, array cache, mail and session, `sync` queue, a cheap Argon2id | [Section 14.2](#142-a-real-database) |
@@ -1445,7 +1445,7 @@ Changing your mind is part of building something. These were tried and removed, 
 | One `AuthController` with `register`, `login`, `logout` and `me` methods | `RegisteredUserController`, `AccessTokenController`, `CurrentUserController`, … | Resource methods only ([section 4.4](#44-thin-final-controllers-with-resource-methods-only)) |
 | Auto-increment integer ids | UUIDv7 | Integer ids leak counts and growth ([section 3.7](#37-uuidv7-primary-keys)) |
 | A Blade landing page with Vite and Tailwind | A JSON document at `/`, no npm | The project is an API only ([section 3.1](#31-an-api-only-with-no-frontend)) |
-| A custom `/api/v1/health` endpoint | Laravel's `/up` | It already exists ([section 10.4](#104-health-check)) |
+| A custom `/v1/health` endpoint | Laravel's `/up` | It already exists ([section 10.4](#104-health-check)) |
 | Laravel's default error format | JSON:API errors for everything | One shape for every error ([section 5.4](#54-one-error-format-rendered-in-one-place)) |
 | `#[Fillable]` and `#[Hidden]` attributes | `$fillable` and `$hidden` arrays | One visible list, the ecosystem's default ([section 4.7](#47-models)) |
 | Exact version pins | Caret constraints | Pins blocked updates ([section 15.4](#154-dependencies-always-latest-with-caret-constraints)) |

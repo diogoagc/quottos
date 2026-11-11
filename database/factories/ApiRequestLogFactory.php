@@ -20,7 +20,7 @@ class ApiRequestLogFactory extends Factory
             'user_id' => null,
             'method' => 'GET',
             'route_name' => 'quotes.random',
-            'route_pattern' => '/api/v1/quotes/random',
+            'route_pattern' => '/v1/quotes/random',
             'status_code' => 200,
             'duration_ms' => fake()->numberBetween(1, 200),
         ];

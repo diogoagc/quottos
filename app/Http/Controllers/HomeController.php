@@ -20,7 +20,7 @@ final class HomeController extends Controller
             ],
             'links' => [
                 'self' => url('/'),
-                'api' => url('api/v1'),
+                'api' => url('v1'),
                 'docs' => url('docs/api'),
                 'openapi' => url('docs/api.json'),
             ],

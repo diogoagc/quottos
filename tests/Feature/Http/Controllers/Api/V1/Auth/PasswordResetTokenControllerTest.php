@@ -33,7 +33,7 @@ describe('store', function () {
             $user,
             ResetPassword::class,
             fn (ResetPassword $notification): bool => in_array(
-                'Send it with your email, a new password and its confirmation to POST '.config('app.url').'/api/v1/auth/reset-password.',
+                'Send it with your email, a new password and its confirmation to POST '.config('app.url').'/v1/auth/reset-password.',
                 $notification->toMail($user)->introLines,
                 true,
             ),

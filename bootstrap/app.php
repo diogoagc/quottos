@@ -13,11 +13,16 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
+    /**
+     * The app is served on its own subdomain (`api.quottos.com`), so `routes/api.php` gets no `/api` prefix: its
+     * routes start at `/v1`.
+     */
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        apiPrefix: '',
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->throttleApi();
@@ -35,7 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(AddSecurityHeaders::class);
 
         /**
-         * Global, so every `/api/v1` request is logged: unknown routes, 401s and 429s included.
+         * Global, so every `/v1` request is logged: unknown routes, 401s and 429s included.
          */
         $middleware->append(LogApiRequests::class);
 
@@ -54,7 +59,7 @@ return Application::configure(basePath: dirname(__DIR__))
         /**
          * The API answers in JSON whatever the `Accept` header says, so it never returns an HTML page or a redirect.
          */
-        $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('api/*') || $request->expectsJson());
+        $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('v1', 'v1/*') || $request->expectsJson());
 
         /**
          * Turn the API's JSON errors into JSON:API error objects: `{"errors": [{status, title, detail, source, meta}]}`.
@@ -68,7 +73,7 @@ return Application::configure(basePath: dirname(__DIR__))
          * Laravel renders the response first, so its status code and headers (`Retry-After`, `Allow`, …) are kept.
          */
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
-            if (! $request->is('api/*') || ! $response instanceof JsonResponse || $response->getStatusCode() < 400) {
+            if (! $request->is('v1', 'v1/*') || ! $response instanceof JsonResponse || $response->getStatusCode() < 400) {
                 return $response;
             }
 

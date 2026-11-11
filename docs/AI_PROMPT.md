@@ -80,13 +80,14 @@ Check: `composer install` and `composer analyse` succeed.
 
 # Step 2: Foundation
 
-1. **API only, versioned.** Every API route lives in `routes/api.php` inside `Route::prefix('v1')`, so under
-   `/api/v1`. Controllers go in `app/Http/Controllers/Api/V1`, Form Requests in `app/Http/Requests/Api/V1`.
+1. **API only, versioned.** Every API route lives in `routes/api.php` inside `Route::prefix('v1')`, and
+   `withRouting()` in `bootstrap/app.php` gets `apiPrefix: ''`, so under `/v1` with no `/api` prefix: the app is
+   served on its own `api.` subdomain. Controllers go in `app/Http/Controllers/Api/V1`, Form Requests in `app/Http/Requests/Api/V1`.
 2. **The root describes the API.** `routes/web.php` has only
    `Route::get('/', [HomeController::class, 'show'])->withoutMiddleware('web')->name('home');`. The `final`
    `HomeController::show()` answers JSON with the `Content-Type` `application/vnd.api+json`:
    `{"meta": {"name": "<app name> API", "version": "v1"}, "links": {"self", "api", "docs", "openapi"}}`, the links
-   being `url('/')`, `url('api/v1')`, `url('docs/api')` and `url('docs/api.json')`.
+   being `url('/')`, `url('v1')`, `url('docs/api')` and `url('docs/api.json')`.
 3. **UUIDv7 keys everywhere.** In the users migration, `$table->uuid('id')->primary()` and
    `foreignUuid('user_id')` in `sessions`. In the `personal_access_tokens` migration, `uuidMorphs('tokenable')`.
    Every model uses `HasUuids`. Every foreign key is `foreignUuid(…)->constrained()` with an explicit on-delete
@@ -102,13 +103,14 @@ Check: `composer install` and `composer analyse` succeed.
    the write lock when a transaction begins, so transactions that read, check and then write run one after the
    other.
 6. **Environment.** In `.env.example`: `APP_NAME=<app name>`, `APP_URL=http://localhost:8000`,
-   `CORS_ALLOWED_ORIGINS=*`, and `LOGS_RETENTION_DAYS=90` under a one-line comment, and remove `BCRYPT_ROUNDS`.
+   `CORS_ALLOWED_ORIGINS=*` and `LOGS_RETENTION_DAYS=90`, each under a one-line comment, and remove `BCRYPT_ROUNDS`.
    Create and commit `.env.testing` with `APP_ENV=testing`, a generated `APP_KEY`, `APP_URL=http://localhost`,
    `ARGON_MEMORY=1024` and `ARGON_TIME=1` under a comment saying a cheap Argon2id keeps the tests fast,
    `DB_CONNECTION=sqlite`, `DB_DATABASE=database/testing.sqlite`, `SESSION_DRIVER=array`, `CACHE_STORE=array`,
    `QUEUE_CONNECTION=sync`, `MAIL_MAILER=array`. In `phpunit.xml`, remove the `DB_CONNECTION` and `DB_DATABASE`
    env lines, and add an `Arch` test suite for `tests/Arch`.
-7. **CORS.** Publish `config/cors.php` (`php artisan config:publish cors`). `allowed_origins` is
+7. **CORS.** Publish `config/cors.php` (`php artisan config:publish cors`). `paths` is
+   `['v1/*', 'sanctum/csrf-cookie']`, since the routes have no `/api` prefix. `allowed_origins` is
    `array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', '*')))`, with a comment saying the API uses
    Bearer tokens, not cookies. `supports_credentials` stays `false`.
 8. **Argon2id passwords.** Publish `config/hashing.php` (`php artisan config:publish hashing`). `driver` is
@@ -132,10 +134,10 @@ Use exactly this configuration (the middleware classes are created in later step
     $middleware->alias(['verified' => EnsureEmailIsVerified::class]);
 })
 ->withExceptions(function (Exceptions $exceptions): void {
-    $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('api/*') || $request->expectsJson());
+    $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('v1', 'v1/*') || $request->expectsJson());
 
     $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
-        if (! $request->is('api/*') || ! $response instanceof JsonResponse || $response->getStatusCode() < 400) {
+        if (! $request->is('v1', 'v1/*') || ! $response instanceof JsonResponse || $response->getStatusCode() < 400) {
             return $response;
         }
 
@@ -175,7 +177,7 @@ Use exactly this configuration (the middleware classes are created in later step
 ```
 
 `Response` is `Symfony\Component\HttpFoundation\Response`. Give each call a PHPDoc comment explaining why (see the
-reference repository): every error under `/api` is a JSON:API error document whatever the `Accept` header, a 422
+reference repository): every error under `/v1` is a JSON:API error document whatever the `Accept` header, a 422
 names body fields with a JSON pointer and query parameters by name, every 404 says `Resource not found.` so it never
 names a model or tells a private record from a missing one, and `meta` holds the debug details only with
 `APP_DEBUG` on. Controllers and services never build error JSON: they throw, and this hook formats it.
@@ -397,7 +399,7 @@ Build the resource from "Your project" through every layer:
    `route_name`, `route_pattern`, `status_code`, `duration_ms`, indexed `created_at`, no `updated_at`), an
    `ApiRequestLog` model, and a `final` `LogApiRequests` middleware appended globally. It measures the duration in
    `handle()` and, in `terminate()`, hands the row to a `RecordApiUsage` action (middleware never write
-   themselves) for requests to `api/v1` and `api/v1/*`, with
+   themselves) for requests to `v1` and `v1/*`, with
    `$request->user('sanctum')`, the route name and `'/'.$route->uri()` (the pattern, never the real URL), inside
    `try { … } catch (Throwable $e) { report($e); }`. Nothing else is stored: no body, header, token or IP.
 3. If wanted, the audit log: an `audit_logs` table (uuid, nullable `actor_id`, indexed `event`,
@@ -418,7 +420,7 @@ Build the resource from "Your project" through every layer:
 
 # Step 10: API documentation with Scramble
 
-1. Publish `config/scramble.php`. Set `'api_path' => 'api/v1'`, the UI title, and
+1. Publish `config/scramble.php`. Set `'api_path' => 'v1'`, the UI title, and
    `'security_strategy' => MiddlewareAuthSecurityStrategy::class` (a class name, not an object, which would break
    `config:cache`). Write `info.description` as a Markdown overview for API consumers: authentication with the
    Bearer token, tokens never expire, email verification, access rules, requests (plain JSON) and responses
@@ -493,7 +495,7 @@ Check: `composer test` passes.
 - `composer test` passes: Pint, Larastan level 6, and every unit, feature and architecture test.
 - `php artisan scramble:analyze --fail-on-empty` prints no warning, and `/docs/api` documents every endpoint.
 - `composer outdated --direct` prints nothing.
-- `GET /` answers the JSON document; every error under `/api` is a JSON:API error document; no API route redirects.
+- `GET /` answers the JSON document; every error under `/v1` is a JSON:API error document; no API route redirects.
 - There is no `package.json`, no repository class, no inline `throttle:x,y`, no `can:` middleware, no
   `Model::where()` static call, and no controller method outside the five resource methods.
 - `.ai/rules/index.md` lists every rule file.

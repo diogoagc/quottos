@@ -248,7 +248,7 @@ What a user may not see answers `404`, exactly as if it didn't exist, so nobody 
 `GET /quotes/random` needs no token. It answers one published quote, picked at random, always with its author and categories in `included`:
 
 ```bash
-curl http://localhost:8000/api/v1/quotes/random -H "Accept: application/vnd.api+json"
+curl http://localhost:8000/v1/quotes/random -H "Accept: application/vnd.api+json"
 ```
 
 ```json
@@ -286,7 +286,7 @@ curl http://localhost:8000/api/v1/quotes/random -H "Accept: application/vnd.api+
 The list endpoints take query parameters in the [JSON:API](https://jsonapi.org/format/#fetching) style:
 
 ```
-GET /api/v1/quotes?filter[status]=approved&sort=-created_at&include=author,categories&page=2&per_page=50
+GET /v1/quotes?filter[status]=approved&sort=-created_at&include=author,categories&page=2&per_page=50
 ```
 
 | Parameter | Example | What it does |
@@ -386,7 +386,7 @@ The log keeps names and statuses, never the content itself, request bodies, pass
 
 ### Usage log
 
-Every request to `/api/v1`, unknown routes, `401`s and `429`s included, records who made it (the user, or nobody for a guest), the method, the endpoint (its route name and pattern, like `/api/v1/quotes/{quote}`, never the real URL with its ids), the status code and how long it took. Nothing else is kept: no body, header, query string, token or IP address.
+Every request to `/v1`, unknown routes, `401`s and `429`s included, records who made it (the user, or nobody for a guest), the method, the endpoint (its route name and pattern, like `/v1/quotes/{quote}`, never the real URL with its ids), the status code and how long it took. Nothing else is kept: no body, header, query string, token or IP address.
 
 ### Quote serves
 
@@ -437,7 +437,7 @@ A validation error (`422`) lists one error per failed rule, and its `source` nam
 
 ## Endpoints at a glance
 
-Every path starts with `/api/v1`. **Public** needs no token, **Account** any user's token (verified or not), **User** a verified user's token, **Owner** the token of the record's owner, and **Admin** a verified admin's token. Admins can call every endpoint.
+Every path starts with `/v1`. **Public** needs no token, **Account** any user's token (verified or not), **User** a verified user's token, **Owner** the token of the record's owner, and **Admin** a verified admin's token. Admins can call every endpoint.
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |

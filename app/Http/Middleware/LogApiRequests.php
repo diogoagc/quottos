@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
- * Log every request to `/api/v1` for usage statistics (see `ApiRequestLog`).
+ * Log every request to `/v1` for usage statistics (see `ApiRequestLog`).
  *
  * It is global, so it also logs what never reaches a controller: unknown routes, 401s and 429s. The duration is
  * measured around the rest of the stack, and the row is written in `terminate()`, once the response has been sent, so
@@ -47,7 +47,7 @@ final class LogApiRequests
      */
     public function terminate(Request $request, Response $response): void
     {
-        if (! $request->is('api/v1', 'api/v1/*')) {
+        if (! $request->is('v1', 'v1/*')) {
             return;
         }
 

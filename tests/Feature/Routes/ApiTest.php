@@ -20,7 +20,7 @@ use Laravel\Sanctum\Sanctum;
 function apiEndpoints(Closure $keep): Collection
 {
     return collect(Route::getRoutes()->getRoutes())
-        ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'api/v1/'))
+        ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'v1/'))
         ->filter($keep)
         ->flatMap(fn (RoutingRoute $route): array => collect($route->methods())
             ->reject(fn (string $method): bool => $method === 'HEAD')
@@ -44,6 +44,13 @@ function fillUri(string $uri, array $parameters = []): string
 }
 
 describe('guest', function () {
+    it('serves the API at /v1, without an /api prefix', function () {
+        Quote::factory()->published()->create();
+
+        expect(route('quotes.random', absolute: false))->toBe('/v1/quotes/random');
+        $this->getJson('api/v1/quotes/random')->assertNotFound();
+    });
+
     it('reaches the endpoints that register, log in and reset a password', function (string $routeName) {
         $response = $this->postJson(route($routeName));
 

@@ -9,8 +9,8 @@ return new class extends Migration
     /**
      * Run the migrations.
      *
-     * One row per request to `/api/v1`, for usage statistics. The route is stored as its pattern
-     * (`/api/v1/quotes/{quote}`), never the concrete URL, so requests to one endpoint add up. A status below 400 is a
+     * One row per request to `/v1`, for usage statistics. The route is stored as its pattern
+     * (`/v1/quotes/{quote}`), never the concrete URL, so requests to one endpoint add up. A status below 400 is a
      * success. Nothing else about the request is kept: no body, headers, query string, token or IP.
      */
     public function up(): void

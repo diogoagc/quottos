@@ -26,7 +26,7 @@ it('adds the security headers to an error, even for a route that does not exist'
 })->with([
     'unauthorized' => [fn ($test): TestResponse => $test->getJson(route('quotes.index')), 401],
     'validation error' => [fn ($test): TestResponse => $test->postJson(route('auth.login')), 422],
-    'unknown route' => [fn ($test): TestResponse => $test->getJson('api/v1/unknown'), 404],
+    'unknown route' => [fn ($test): TestResponse => $test->getJson('v1/unknown'), 404],
 ]);
 
 it('adds the headers to the API docs page, but no CSP that would stop its scripts', function () {

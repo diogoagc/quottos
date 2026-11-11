@@ -12,11 +12,11 @@ beforeEach(function () {
     config(['scramble.cache.store' => 'array']);
 });
 
-it('documents only v1, with /api/v1 as the server and paths starting at the resource', function () {
+it('documents only v1, with /v1 as the server and paths starting at the resource', function () {
     $response = $this->getJson(route('scramble.docs.document'));
 
     $response->assertOk()
-        ->assertJsonPath('servers', [['url' => url('api/v1')]])
+        ->assertJsonPath('servers', [['url' => url('v1')]])
         ->assertJsonPath('paths./quotes/random.get.summary', 'Show a random quote');
 });
 
@@ -42,10 +42,10 @@ it('documents every API route', function () {
     $document = $this->getJson(route('scramble.docs.document'))->json();
 
     $undocumentedOperations = collect(Route::getRoutes()->getRoutes())
-        ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'api/v1/'))
+        ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'v1/'))
         ->flatMap(fn (RoutingRoute $route): array => collect($route->methods())
             ->reject(fn (string $method): bool => $method === 'HEAD' || ($method === 'PATCH' && in_array('PUT', $route->methods(), true)))
-            ->map(fn (string $method): string => 'paths.'.Str::after($route->uri(), 'api/v1').'.'.Str::lower($method))
+            ->map(fn (string $method): string => 'paths.'.Str::after($route->uri(), 'v1').'.'.Str::lower($method))
             ->all())
         ->reject(fn (string $operation): bool => Arr::has($document, $operation))
         ->values();

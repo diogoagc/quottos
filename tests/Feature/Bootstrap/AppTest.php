@@ -79,7 +79,7 @@ describe('errors', function () {
     })->with([
         'the author does not exist' => fn (): string => route('authors.show', (string) Str::uuid7()),
         'the author belongs to another user' => fn (): string => route('authors.show', Author::factory()->create()),
-        'the route does not exist' => fn (): string => url('api/v1/unknown'),
+        'the route does not exist' => fn (): string => url('v1/unknown'),
     ]);
 
     it('keeps the Retry-After header on a JSON:API 429', function () {
@@ -100,9 +100,9 @@ describe('errors', function () {
 
     it('returns a JSON:API 500 without the exception details, and still reports the exception', function () {
         Exceptions::fake();
-        Route::get('api/v1/failing', fn () => throw new RuntimeException('The database password is hunter2.'));
+        Route::get('v1/failing', fn () => throw new RuntimeException('The database password is hunter2.'));
 
-        $response = $this->getJson('api/v1/failing');
+        $response = $this->getJson('v1/failing');
 
         $response->assertInternalServerError()->assertExactJson(['errors' => [
             ['status' => '500', 'title' => 'Internal Server Error', 'detail' => 'Server Error'],
@@ -112,9 +112,9 @@ describe('errors', function () {
 
     it('adds the exception, file, line and trace to the meta of an error when debug is on', function () {
         config(['app.debug' => true]);
-        Route::get('api/v1/failing', fn () => throw new RuntimeException('Something broke.'));
+        Route::get('v1/failing', fn () => throw new RuntimeException('Something broke.'));
 
-        $response = $this->getJson('api/v1/failing');
+        $response = $this->getJson('v1/failing');
 
         $response->assertInternalServerError()
             ->assertJsonPath('errors.0.detail', 'Something broke.')
@@ -126,7 +126,7 @@ describe('errors', function () {
 describe('rate limiting', function () {
     it('applies the api rate limiter to every API route', function () {
         $routesWithoutLimiter = collect(Route::getRoutes()->getRoutes())
-            ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'api/'))
+            ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'v1/'))
             ->reject(fn (RoutingRoute $route): bool => in_array(
                 ThrottleRequests::class.':api',
                 Route::gatherRouteMiddleware($route),
@@ -139,7 +139,7 @@ describe('rate limiting', function () {
 
     it('applies the writes rate limiter to every route that needs a token', function () {
         $routesWithoutLimiter = collect(Route::getRoutes()->getRoutes())
-            ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'api/'))
+            ->filter(fn (RoutingRoute $route): bool => Str::startsWith($route->uri(), 'v1/'))
             ->filter(fn (RoutingRoute $route): bool => in_array('auth:sanctum', $route->gatherMiddleware(), true))
             ->reject(fn (RoutingRoute $route): bool => in_array(
                 ThrottleRequests::class.':writes',
