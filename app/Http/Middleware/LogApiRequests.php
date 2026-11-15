@@ -13,7 +13,8 @@ use Throwable;
  *
  * It is global, so it also logs what never reaches a controller: unknown routes, 401s and 429s. The duration is
  * measured around the rest of the stack, and the row is written in `terminate()`, once the response has been sent, so
- * logging adds nothing to the response time. A failing write is reported and never breaks the request.
+ * logging adds nothing to the response time. A failing write is reported and never breaks the request. Nothing is
+ * logged in maintenance mode (`php artisan down`), so the database gets no writes while it is restored or migrated.
  *
  * The middleware only gathers what to log: the `RecordApiUsage` action writes the row.
  */
@@ -47,7 +48,7 @@ final class LogApiRequests
      */
     public function terminate(Request $request, Response $response): void
     {
-        if (! $request->is('v1', 'v1/*')) {
+        if (! $request->is('v1', 'v1/*') || app()->isDownForMaintenance()) {
             return;
         }
 

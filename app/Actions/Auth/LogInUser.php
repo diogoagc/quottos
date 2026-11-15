@@ -9,7 +9,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Check the credentials and issue a new access token for the user.
  *
- * An unknown email and a wrong password get the same error, so it can't reveal which emails have an account.
+ * An unknown email and a wrong password get the same error, so it can't reveal which emails have an account. They
+ * also take the same time: when no account has the email, the password is hashed anyway, which costs what checking it
+ * against a stored hash would.
  */
 final class LogInUser
 {
@@ -24,6 +26,10 @@ final class LogInUser
         $user = User::query()
             ->where('email', $credentials['email'])
             ->first();
+
+        if (! $user) {
+            Hash::make($credentials['password']);
+        }
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([

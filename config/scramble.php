@@ -72,7 +72,7 @@ return [
 
             Tokens never expire, so there is nothing to refresh: a token works until you revoke it with `POST /auth/logout` (or all of yours with `POST /auth/logout-all`), change or reset your password, or delete your account.
 
-            Registering emails a verification link. Send a `POST` to it, as is, with your token. Until then, the token only works for your account (`/auth/user`), the verification endpoints and logging out: everything else answers 403. `POST /auth/email/verification-notification` sends a new link, and changing your email asks you to verify the new one.
+            Registering emails a verification link. Send a `POST` to it, as is, with your token. Until then, the token only works for your account (`/auth/user`), the verification endpoints and logging out: everything else answers 403. `POST /auth/email/verification-notification` sends a new link. The email of an account can't be changed, and an account that never verifies its email is deleted after a few days.
 
             ## Access
 
@@ -98,7 +98,7 @@ return [
 
             Every error is a JSON:API error document, whatever the `Accept` header: `{"errors": [{"status", "title", "detail"}]}`. A 422 has one error per failed rule, and its `source` names the field: `pointer` for a body field (`/categories/0`), `parameter` for a query parameter (`filter[category]`). Every 404 says `Resource not found.`, whether the resource doesn't exist or you may not see it.
 
-            The API allows 60 requests a minute per user, or per IP for guests. Requests that create, change or delete something with a token also share 30 a minute per user. Logging in, registering, password resets and password checks allow 5 a minute, and verifying the email, asking for a new link and changing the account share 6. Going over a limit answers 429 with a `Retry-After` header.
+            The API allows 60 requests a minute per user, or per IP for guests. Requests that create, change or delete something with a token also share 30 a minute per user. Logging in, registering, password resets and password checks allow 5 a minute, and verifying the email and asking for a new link share 6. Going over a limit answers 429 with a `Retry-After` header.
             MARKDOWN,
     ],
 
@@ -197,8 +197,11 @@ return [
      */
     'flatten_deep_query_parameters' => true,
 
+    /*
+     * Changed from the published config, which adds `web`: the docs are public (see the `viewApiDocs` gate), so they
+     * need no session, and a visit sets no cookie.
+     */
     'middleware' => [
-        'web',
         RestrictedDocsAccess::class,
     ],
 

@@ -2,10 +2,10 @@
 
 use App\Dtos\User\UpdateUserDto;
 
-it('persists the name and email, without the admin flag', function () {
-    $dto = UpdateUserDto::fromArray(['name' => 'Ada Lovelace', 'email' => 'ada@lovelace.test', 'is_admin' => true]);
+it('persists the name, without the admin flag', function () {
+    $dto = UpdateUserDto::fromArray(['name' => 'Ada Lovelace', 'is_admin' => true]);
 
-    expect($dto->toArray())->toBe(['name' => 'Ada Lovelace', 'email' => 'ada@lovelace.test']);
+    expect($dto->toArray())->toBe(['name' => 'Ada Lovelace']);
 });
 
 it('persists nothing and keeps the role when no field was sent', function () {

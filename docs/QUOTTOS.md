@@ -60,7 +60,7 @@ Four kinds of callers use the API:
 | --- | :---: | :---: | :---: | :---: |
 | Get a random published quote | ✅ | ✅ | ✅ | ✅ |
 | Register, log in, reset a forgotten password | ✅ | ✅ | ✅ | ✅ |
-| See their own account, change their name or email | | ✅ | ✅ | ✅ |
+| See their own account, change their name | | ✅ | ✅ | ✅ |
 | Verify their email, ask for a new verification link | | ✅ | ✅ | ✅ |
 | Log out, or log out of every device | | ✅ | ✅ | ✅ |
 | Change their password, delete their account | | | ✅ | ✅ |
@@ -102,15 +102,17 @@ Admins follow the same [content quota](#content-quota) and [rate limits](#rate-l
 ```
 
 - The email address is stored in lowercase, and must not belong to another account, a deleted one included.
-- In production, a password needs at least 12 characters, with upper and lower case letters, numbers and symbols, and must not appear in a known data breach. Outside production, any password of 2 characters or more is accepted, to make local testing easy.
+- In production, a password needs at least 12 characters, with upper and lower case letters, numbers and symbols. Outside production, any password of 2 characters or more is accepted, to make local testing easy.
 
 ### Verifying the email address
 
 Registering emails a **verification link**, valid for 60 minutes. It isn't a page to open: the client sends a `POST` to it, exactly as received, with the account's token. The answer is `204 No Content`, and the account's `email_verified_at` is set.
 
-Until the address is verified, the token only works for what verifying it needs: seeing the account (`GET /auth/user`), changing its name or email (`PATCH /auth/user`, to fix a mistyped address), the two verification endpoints, and logging out. Everything else answers `403` with `Your email address is not verified.`
+Until the address is verified, the token only works for what verifying it needs: seeing the account (`GET /auth/user`), changing its name (`PATCH /auth/user`), the two verification endpoints, and logging out. Everything else answers `403` with `Your email address is not verified.`
 
 A link that was altered, has expired, belongs to another account or was sent for a previous email address answers `403`. `POST /auth/email/verification-notification` sends a new link. Verifying an address twice changes nothing.
+
+If the verification email can't be sent, registering still answers with the account and its token, and `POST /auth/email/verification-notification` sends the link again.
 
 ### Logging in and access tokens
 
@@ -132,9 +134,15 @@ Authorization: Bearer 1|your-access-token
 | The password is reset | Every token |
 | The account is deleted | Every token |
 
-### Changing the name or email
+### Changing the name
 
-`PATCH /auth/user` changes the user's `name` and `email`. A new email address must be verified again: a verification link is sent to it, and the account goes back to the [unverified](#verifying-the-email-address) state until it is used.
+`PATCH /auth/user` changes the user's `name`.
+
+**The email of an account never changes**, for the user or for an admin: a request that sends an `email` answers `422` with `The email of an account can't be changed.` Someone who holds a token can therefore never move the account to another address and reset its password from there.
+
+### Accounts that never verify their email
+
+An account that hasn't verified its email address **7 days** after it was created is deleted for good, with its tokens, and its email can be registered again. That is how a mistyped address, or an address registered by somebody else, is freed. The number of days is `UNVERIFIED_ACCOUNTS_RETENTION_DAYS`; `null` never deletes them. A daily job does it (`php artisan app:prune-unverified-users` runs it by hand, with the same number of days, so an account that was just created is kept). Admins and accounts that were deleted are never removed by it.
 
 ### Changing or resetting the password
 
@@ -333,7 +341,7 @@ Rate limits cap how fast the API can be called. Going over one answers `429`, wi
 | 5 a minute | Registering | IP address |
 | 5 a minute, shared | Asking for a password reset token and using it | IP address |
 | 5 a minute, shared | Changing the password and deleting the account (they check the password) | User |
-| 6 a minute, shared | Verifying the email, asking for a new link and changing the name or email (they check a signature or send an email) | User |
+| 6 a minute, shared | Verifying the email and asking for a new link (they check a signature or send an email) | User |
 
 A request counts against the general limit and against every stricter one that applies to it.
 
@@ -355,7 +363,7 @@ After that, admins can promote and demote other users through the API.
 | --- | --- |
 | `GET /users` | Lists every user, with the [filters and sorts](#lists-filtering-sorting-including-and-pagination) above. |
 | `GET /users/{id}` | Shows a user. A regular user can only fetch their own account here. |
-| `PATCH /users/{id}` | Changes a user's `name`, `email` or `is_admin`. A new email must be verified again. |
+| `PATCH /users/{id}` | Changes a user's `name` or `is_admin`. The email can't be changed. |
 | `DELETE /users/{id}` | Deletes a user's account and its content. |
 
 The **last admin** can't be demoted or deleted (`409`), so Quottos always has someone to moderate content.
@@ -402,7 +410,7 @@ Quottos sends two emails, both as plain text with what to send to the API, becau
 
 | Email | Sent when | Contains |
 | --- | --- | --- |
-| Verify your email address | An account registers, changes its email, or asks for a new link | A link to `POST`, with the account's token, valid for 60 minutes |
+| Verify your email address | An account registers, or asks for a new link | A link to `POST`, with the account's token, valid for 60 minutes |
 | Reset your password | Someone asks for a password reset for an address that has an account | A token to send to `POST /auth/reset-password`, valid for 60 minutes |
 
 The links always point to the API's configured address (`APP_URL`), never to the address a request was sent to, so a forged request can't make Quottos email a link to another site.
@@ -450,7 +458,7 @@ Every path starts with `/v1`. **Public** needs no token, **Account** any user's 
 | `POST` | `/auth/logout` | Account | Revoke the token sent |
 | `POST` | `/auth/logout-all` | Account | Revoke every token of the account |
 | `GET` | `/auth/user` | Account | Show the account |
-| `PATCH` | `/auth/user` | Account | Change the name or email |
+| `PATCH` | `/auth/user` | Account | Change the name |
 | `DELETE` | `/auth/user` | User | Delete the account and its content (needs the password) |
 | `PUT` | `/auth/password` | User | Change the password (needs the current one) |
 | `GET` | `/quotes/random` | Public | Get a random published quote |

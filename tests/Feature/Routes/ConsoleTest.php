@@ -12,4 +12,5 @@ it('runs :dataset every day at midnight', function (string $command) {
 })->with([
     'app:prune-expired-tokens',
     'app:prune-logs',
+    'app:prune-unverified-users',
 ]);

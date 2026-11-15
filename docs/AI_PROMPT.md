@@ -110,13 +110,18 @@ Check: `composer install` and `composer analyse` succeed.
    `QUEUE_CONNECTION=sync`, `MAIL_MAILER=array`. In `phpunit.xml`, remove the `DB_CONNECTION` and `DB_DATABASE`
    env lines, and add an `Arch` test suite for `tests/Arch`.
 7. **CORS.** Publish `config/cors.php` (`php artisan config:publish cors`). `paths` is
-   `['v1/*', 'sanctum/csrf-cookie']`, since the routes have no `/api` prefix. `allowed_origins` is
+   `['v1/*']`, since the routes have no `/api` prefix. `allowed_origins` is
    `array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', '*')))`, with a comment saying the API uses
-   Bearer tokens, not cookies. `supports_credentials` stays `false`.
+   Bearer tokens, not cookies. `supports_credentials` stays `false`, and `max_age` is `3600`, so browsers remember a
+   preflight answer for an hour. In `config/sanctum.php`, set `'guard' => []` (bearer tokens only, never a session)
+   and add `'routes' => false` (no `/sanctum/csrf-cookie`), each with a comment saying why.
 8. **Argon2id passwords.** Publish `config/hashing.php` (`php artisan config:publish hashing`). `driver` is
    `env('HASH_DRIVER', 'argon2id')`, with a comment saying bcrypt only reads the first 72 bytes of a password and
    silently ignores the rest.
 9. **Nothing is queued.** Notifications are sent during the request. `composer dev` runs only `php artisan serve`.
+10. **Trusted proxies.** Create `config/trustedproxy.php` with `'proxies' => env('TRUSTED_PROXIES') ?: null`, which
+    Laravel's `TrustProxies` middleware reads, and a comment saying what it's for and that `null` trusts no proxy. Add
+    an empty `TRUSTED_PROXIES=` to `.env.example` with a one-line comment.
 
 Check: `php artisan migrate:fresh` works, and `GET /` answers the JSON document.
 
@@ -197,8 +202,8 @@ with a PHPDoc that says why it exists:
 - `configureJsonApiResources()`: `JsonApiResource::maxRelationshipDepth(1)`, because show endpoints leave
   `include` to the resource, and a nested include would show related records the policies never checked.
 - `configureModels()`: `Model::shouldBeStrict(! $this->app->isProduction())`.
-- `configurePasswordDefaults()`: in production `Password::min(12)->mixedCase()->letters()->numbers()->symbols()
-  ->uncompromised()`, elsewhere `Password::min(2)`.
+- `configurePasswordDefaults()`: in production `Password::min(12)->mixedCase()->letters()->numbers()->symbols()`,
+  elsewhere `Password::min(2)`. No `uncompromised()`: it calls an external service during the request.
 - `configurePasswordResetMail()`: `ResetPassword::toMailUsing()` sends a plain mail with the reset token and the
   endpoint to `POST` it to (`route('auth.password.reset')`), and its expiry. There is no page to link to.
 - `configureEmailVerificationMail()`: `VerifyEmail::createUrlUsing()` builds
@@ -325,7 +330,7 @@ custom validation rules are `final` classes implementing `ValidationRule` in `ap
    | `POST /auth/logout` | `Auth\AccessTokenController@destroy` | `auth:sanctum`, `throttle:writes` | `auth.logout` |
    | `POST /auth/logout-all` | `Auth\AllAccessTokensController@destroy` | `auth:sanctum`, `throttle:writes` | `auth.logout-all` |
    | `GET /auth/user` | `Auth\CurrentUserController@show` | `auth:sanctum`, `throttle:writes` | `auth.me` |
-   | `PATCH /auth/user` | `Auth\CurrentUserController@update` | same + `throttle:verification` | `auth.me.update` |
+   | `PATCH /auth/user` | `Auth\CurrentUserController@update` | same | `auth.me.update` |
    | `POST /auth/email/verify/{id}/{hash}` | `Auth\EmailVerificationController@store` | same + `signed`, `throttle:verification` | `auth.verification.verify` |
    | `POST /auth/email/verification-notification` | `Auth\EmailVerificationNotificationController@store` | same + `throttle:verification` | `auth.verification.send` |
    | `DELETE /auth/user` | `Auth\CurrentUserController@destroy` | `auth:sanctum`, `verified`, `throttle:writes`, `throttle:current-password` | `auth.me.destroy` |
@@ -336,12 +341,17 @@ custom validation rules are `final` classes implementing `ValidationRule` in `ap
    - Register and login answer the `UserResource` with `meta: {token, token_type: "Bearer"}` (a `withToken()`
      method on the resource), and call `Auth::setUser()` first so the resource shows the user their private fields.
      Register fires `Registered`, which emails the verification link. Login with wrong credentials is a 422 on
-     `email`: `The provided credentials are incorrect.`
+     `email`: `The provided credentials are incorrect.` When no account has the email, `LogInUser` still hashes the
+     password (`Hash::make()`), so an unknown email takes as long as a wrong password.
+   - A mailer that fails never fails registering or forgot-password: the send is wrapped in `rescue()`, which
+     reports the exception. What was saved stays saved, and the user asks for a new email.
    - Tokens never expire (`sanctum.expiration` stays `null`). Logout deletes the current token, logout-all every
      token; changing the password (`current_password` rule) and resetting it delete every token too.
    - Forgot-password always answers 204, whether the email has an account or not. Reset uses the password broker
      inside a transaction; an unknown email and a bad token get the same 422 on `token`.
-   - Changing the email resets `email_verified_at` and sends a new link.
+   - The email of an account never changes: the update requests (the user's own and the admin's) declare
+     `'email' => ['prohibited']` with the message `The email of an account can't be changed.`, and the update DTO
+     has no email.
    - Deleting an account needs the `password` in the JSON body, revokes every token, and soft deletes the user and
      every record they own in one transaction, giving the records the user's own `deleted_at` so the `RestoreUser`
      action can bring back exactly those. Single records are still deleted permanently.
@@ -401,7 +411,8 @@ Build the resource from "Your project" through every layer:
    `handle()` and, in `terminate()`, hands the row to a `RecordApiUsage` action (middleware never write
    themselves) for requests to `v1` and `v1/*`, with
    `$request->user('sanctum')`, the route name and `'/'.$route->uri()` (the pattern, never the real URL), inside
-   `try { … } catch (Throwable $e) { report($e); }`. Nothing else is stored: no body, header, token or IP.
+   `try { … } catch (Throwable $e) { report($e); }`. Nothing else is stored: no body, header, token or IP. It logs
+   nothing when `app()->isDownForMaintenance()`.
 3. If wanted, the audit log: an `audit_logs` table (uuid, nullable `actor_id`, indexed `event`,
    `nullableUuidMorphs('subject')`, json `properties`, `created_at` with 6-digit precision), an `AuditLog` model
    with `UPDATED_AT = null`, `$dateFormat = 'Y-m-d H:i:s.u'`, a static `record(string $event, Model $subject,
@@ -415,12 +426,19 @@ Build the resource from "Your project" through every layer:
 5. Tokens: `PruneExpiredAccessTokens` (tokens past their own `expires_at`, or older than `sanctum.expiration` when
    it's set) and `PruneExpiredPasswordResetTokens` (`Password::broker()->getRepository()->deleteExpired()`)
    actions, called by `app:prune-expired-tokens`.
-6. In `routes/console.php`: `Schedule::command(PruneExpiredTokensCommand::class)->daily();` and the same for
-   `PruneLogsCommand`, with a comment saying a cron entry runs `php artisan schedule:run` every minute.
+6. Unverified accounts: `config/accounts.php` with `unverified_retention_days` from
+   `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` (7 by default, `null` never deletes), built like `config/logs.php`. A
+   `PruneUnverifiedUsers` action force deletes, 1000 at a time and without model events, the users created before a
+   date whose `email_verified_at` is null, with their access tokens and password reset tokens. It keeps admins and
+   soft deleted users. `app:prune-unverified-users` calls it with `now()->subDays($days)`, also when run by hand, so
+   a new account is never deleted (null deletes nothing, less than 1 day is an error).
+7. In `routes/console.php`: `Schedule::command(PruneExpiredTokensCommand::class)->daily();` and the same for
+   `PruneLogsCommand` and `PruneUnverifiedUsersCommand`, with a comment saying a cron entry runs `php artisan schedule:run` every minute.
 
 # Step 10: API documentation with Scramble
 
-1. Publish `config/scramble.php`. Set `'api_path' => 'v1'`, the UI title, and
+1. Publish `config/scramble.php`. Set `'api_path' => 'v1'`, the UI title, `'middleware' => [RestrictedDocsAccess::class]`
+   (without `web`, so the public docs start no session), and
    `'security_strategy' => MiddlewareAuthSecurityStrategy::class` (a class name, not an object, which would break
    `config:cache`). Write `info.description` as a Markdown overview for API consumers: authentication with the
    Bearer token, tokens never expire, email verification, access rules, requests (plain JSON) and responses

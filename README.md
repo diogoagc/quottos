@@ -167,6 +167,7 @@ Everything is set in the `.env` file, created from [`.env.example`](.env.example
 | `MAIL_MAILER` | `log` | How emails are sent. With `log`, they're written to `storage/logs/laravel.log`: copy the verification link or reset token from there. |
 | `CORS_ALLOWED_ORIGINS` | `*` | The websites allowed to call the API from a browser, separated by commas, e.g. `https://quottos.com,https://www.quottos.com`. `*` allows all of them. |
 | `LOGS_RETENTION_DAYS` | `90` | How many days the usage log is kept. `null` keeps it forever. |
+| `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` | `7` | How many days an account that never verified its email is kept. `null` keeps them forever. |
 
 To receive emails in a real inbox locally, run a mail catcher such as [Mailpit](https://mailpit.axllent.org/) and set `MAIL_MAILER=smtp`, `MAIL_HOST=127.0.0.1` and `MAIL_PORT=1025`.
 

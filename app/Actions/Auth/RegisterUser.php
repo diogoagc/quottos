@@ -13,7 +13,8 @@ use Illuminate\Validation\ValidationException;
  * The password is stored as given; the model's `hashed` cast hashes it on save.
  *
  * The new user's email isn't verified yet. The `Registered` event makes Laravel email them a verification link
- * (`SendEmailVerificationNotification`).
+ * (`SendEmailVerificationNotification`). The email is sent during the request, so a mailer that fails is reported
+ * instead of thrown: the account already exists, and without its token the user couldn't ask for a new link.
  *
  * Two requests with the same email can both pass the `unique` rule before either one is saved. The second one then
  * hits the unique index, and gets the rule's 422 instead of a 500.
@@ -40,7 +41,7 @@ final class RegisterUser
             ]);
         }
 
-        event(new Registered($user));
+        rescue(fn () => event(new Registered($user)));
 
         return [
             'user' => $user,

@@ -3,18 +3,15 @@
 namespace App\Http\Requests\Api\V1\Auth;
 
 use App\Dtos\User\UpdateUserDto;
-use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 final class UpdateProfileRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.
      *
-     * Every user may change their own name and email. The admin flag isn't among the rules,
+     * Every user may change their own name. The admin flag isn't among the rules,
      * so it never reaches the payload.
      */
     public function authorize(): bool
@@ -23,17 +20,9 @@ final class UpdateProfileRequest extends FormRequest
     }
 
     /**
-     * Prepare the data for validation.
-     */
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => Str::lower($this->input('email'))]);
-        }
-    }
-
-    /**
      * Get the validation rules that apply to the request.
+     *
+     * The email of an account never changes, so sending one is refused instead of silently ignored.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -41,13 +30,19 @@ final class UpdateProfileRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'email' => [
-                'sometimes',
-                'string',
-                'email',
-                'max:255',
-                Rule::unique(User::class, 'email')->ignore($this->user()),
-            ],
+            'email' => ['prohibited'],
+        ];
+    }
+
+    /**
+     * Get the error messages for the defined validation rules.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'email.prohibited' => 'The email of an account can\'t be changed.',
         ];
     }
 

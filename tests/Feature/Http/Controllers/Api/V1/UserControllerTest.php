@@ -200,41 +200,31 @@ describe('update', function () {
         expect($user->fresh()->name)->toBe('Ada Lovelace');
     });
 
-    it('updates the name and email of a user for an admin', function () {
+    it('updates the name of a user for an admin', function () {
         actingAsAdmin();
-        $user = User::factory()->create(['name' => 'Ada Byron', 'email' => 'ada@byron.test']);
+        $user = User::factory()->create(['name' => 'Ada Byron']);
 
-        $response = $this->patchJson(route('users.update', $user), [
-            'name' => 'Ada Lovelace',
-            'email' => 'ada@lovelace.test',
-        ]);
+        $response = $this->patchJson(route('users.update', $user), ['name' => 'Ada Lovelace']);
 
-        $response->assertOk()
-            ->assertJsonPath('data.attributes.name', 'Ada Lovelace')
-            ->assertJsonPath('data.attributes.email', 'ada@lovelace.test');
+        $response->assertOk()->assertJsonPath('data.attributes.name', 'Ada Lovelace');
+        expect($user->fresh()->name)->toBe('Ada Lovelace');
+    });
+
+    it('returns 422 when an admin sends an email, even the current one, and keeps the email', function (string $email) {
+        actingAsAdmin();
+        $user = User::factory()->create(['email' => 'ada@byron.test']);
+
+        $response = $this->patchJson(route('users.update', $user), ['email' => $email]);
+
+        $response->assertUnprocessable()
+            ->assertJsonApiValidationErrors(['email' => 'The email of an account can\'t be changed.']);
         expect($user->fresh())
-            ->name->toBe('Ada Lovelace')
-            ->email->toBe('ada@lovelace.test');
-    });
-
-    it('lowercases the email', function () {
-        actingAsAdmin();
-        $user = User::factory()->create();
-
-        $response = $this->patchJson(route('users.update', $user), ['email' => 'Ada@Lovelace.TEST']);
-
-        $response->assertOk();
-        expect($user->fresh()->email)->toBe('ada@lovelace.test');
-    });
-
-    it('lets an admin send back the user\'s current email', function () {
-        actingAsAdmin();
-        $user = User::factory()->create(['email' => 'ada@lovelace.test']);
-
-        $response = $this->patchJson(route('users.update', $user), ['email' => 'ada@lovelace.test']);
-
-        $response->assertOk();
-    });
+            ->email->toBe('ada@byron.test')
+            ->hasVerifiedEmail()->toBeTrue();
+    })->with([
+        'a new email' => ['ada@lovelace.test'],
+        'the current email' => ['ada@byron.test'],
+    ]);
 
     it('promotes a user to admin', function () {
         actingAsAdmin();
@@ -317,18 +307,6 @@ describe('update', function () {
         $response->assertNotFound();
     });
 
-    it('returns 422 when another user already has the email, whatever its case', function () {
-        actingAsAdmin();
-        User::factory()->create(['email' => 'ada@lovelace.test']);
-        $user = User::factory()->create(['email' => 'alan@turing.test']);
-
-        $response = $this->patchJson(route('users.update', $user), ['email' => 'ADA@lovelace.test']);
-
-        $response->assertUnprocessable()
-            ->assertJsonApiValidationErrors(['email' => 'The email has already been taken.']);
-        expect($user->fresh()->email)->toBe('alan@turing.test');
-    });
-
     it('returns 422 when a field is invalid', function (string $field, mixed $value, string $message) {
         actingAsAdmin();
         $user = User::factory()->create();
@@ -339,8 +317,6 @@ describe('update', function () {
     })->with([
         'name that is not a string' => ['name', ['Ada'], 'The name field must be a string.'],
         'name longer than 255 characters' => ['name', str_repeat('a', 256), 'The name field must not be greater than 255 characters.'],
-        'email that is not an email' => ['email', 'not-an-email', 'The email field must be a valid email address.'],
-        'email longer than 255 characters' => ['email', str_repeat('a', 50).'@'.str_repeat('b', 200).'.test', 'The email field must not be greater than 255 characters.'],
         'admin flag that is not a boolean' => ['is_admin', 'yes', 'The is admin field must be true or false.'],
     ]);
 });

@@ -212,6 +212,9 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Set the rule that `Password::defaults()` returns: strict in production, a plain minimum length elsewhere.
+     *
+     * `uncompromised()` is left out on purpose: it sends part of the password's hash to an external service
+     * (Have I Been Pwned) during the request, and the API calls no external service to check a password.
      */
     protected function configurePasswordDefaults(): void
     {
@@ -221,7 +224,6 @@ class AppServiceProvider extends ServiceProvider
                 ->letters()
                 ->numbers()
                 ->symbols()
-                ->uncompromised()
             : Password::min(2));
     }
 
@@ -266,8 +268,8 @@ class AppServiceProvider extends ServiceProvider
             ->by($request->ip()));
 
         /**
-         * Asking for a verification link sends an email, using one checks a signature, and changing the account's
-         * name or email may send one too. They share one bucket per user, as Laravel's own verification routes do.
+         * Asking for a verification link sends an email, and using one checks a signature. They share one bucket per
+         * user, as Laravel's own verification routes do.
          */
         RateLimiter::for('verification', fn (Request $request): Limit => Limit::perMinute(6)
             ->by($request->user()?->id ?: $request->ip()));

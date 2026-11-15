@@ -37,7 +37,16 @@ return [
     |
     */
 
-    'guard' => ['web'],
+    /*
+     * Changed from Laravel's default (`['web']`): the API has no sessions, so Sanctum only reads the bearer token.
+     */
+    'guard' => [],
+
+    /*
+     * Added: don't register `/sanctum/csrf-cookie`, which starts a session for the cookie-based SPA authentication
+     * the API doesn't use.
+     */
+    'routes' => false,
 
     /*
     |--------------------------------------------------------------------------

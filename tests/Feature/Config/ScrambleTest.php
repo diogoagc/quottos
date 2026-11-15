@@ -105,3 +105,10 @@ it('generates an OpenAPI 3.1 document whose references all resolve and whose ope
         ->and($operations->reject(fn (array $operation): bool => filled($operation['summary'] ?? null) && filled($operation['responses'] ?? null))->all())->toBe([])
         ->and($operations->pluck('operationId')->duplicates()->all())->toBe([]);
 });
+
+it('serves the docs page without starting a session or setting a cookie', function () {
+    $response = $this->get(route('scramble.docs.ui'));
+
+    $response->assertOk();
+    expect($response->headers->getCookies())->toBeEmpty();
+});

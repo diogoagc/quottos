@@ -63,6 +63,15 @@ describe('preflight requests', function () {
         $response->assertNoContent()->assertHeader('Access-Control-Allow-Origin', 'https://app.test');
     });
 
+    it('lets the browser remember the answer for an hour', function () {
+        $response = $this->options(route('quotes.random'), [], [
+            'Origin' => 'https://app.test',
+            'Access-Control-Request-Method' => 'GET',
+        ]);
+
+        $response->assertNoContent()->assertHeader('Access-Control-Max-Age', '3600');
+    });
+
     it('does not allow an origin missing from the list', function () {
         config(['cors.allowed_origins' => ['https://app.test']]);
 

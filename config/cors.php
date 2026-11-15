@@ -17,9 +17,10 @@ return [
 
     /*
      * The API routes have no `/api` prefix (see `bootstrap/app.php`), so the CORS headers go on `/v1` instead of
-     * Laravel's default `api/*`.
+     * Laravel's default `api/*`. `sanctum/csrf-cookie` is left out: that route isn't registered (see
+     * `config/sanctum.php`).
      */
-    'paths' => ['v1/*', 'sanctum/csrf-cookie'],
+    'paths' => ['v1/*'],
 
     'allowed_methods' => ['*'],
 
@@ -36,7 +37,11 @@ return [
 
     'exposed_headers' => [],
 
-    'max_age' => 0,
+    /*
+     * Changed from Laravel's default (0): browsers remember the answer to a preflight request for an hour, instead of
+     * sending one before every request that carries a token or a JSON body.
+     */
+    'max_age' => 3600,
 
     'supports_credentials' => false,
 

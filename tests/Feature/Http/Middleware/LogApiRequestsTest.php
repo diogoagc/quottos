@@ -94,6 +94,18 @@ it('does not log requests outside the API', function () {
     $this->assertDatabaseEmpty('api_request_logs');
 });
 
+it('does not log requests in maintenance mode', function () {
+    $this->artisan('down');
+
+    try {
+        $this->getJson(route('quotes.random'))->assertServiceUnavailable();
+    } finally {
+        $this->artisan('up');
+    }
+
+    $this->assertDatabaseEmpty('api_request_logs');
+});
+
 it('reports a log that cannot be written without breaking the response', function () {
     Exceptions::fake();
     Quote::factory()->published()->create();

@@ -11,6 +11,7 @@ use Illuminate\Database\LazyLoadingViolationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -167,7 +168,21 @@ describe('rate limiting', function () {
         $this->patchJson(route('authors.update', $othersAuthor), ['name' => 'Ada Lovelace'])->assertOk();
     });
 
-    it('shares 6 requests a minute between changing the account and asking for a verification link', function () {
+    it('shares 6 requests a minute between asking for a verification link and using one', function () {
+        Notification::fake();
+        $user = actingAsUnverifiedUser();
+
+        for ($attempt = 1; $attempt <= 6; $attempt++) {
+            $this->postJson(route('auth.verification.send'));
+        }
+
+        $response = $this->postJson(verificationUrl($user));
+
+        $response->assertTooManyRequests();
+    });
+
+    it('does not count changing the account\'s name against the verification limit', function () {
+        Notification::fake();
         actingAsUnverifiedUser();
 
         for ($attempt = 1; $attempt <= 6; $attempt++) {
@@ -176,7 +191,7 @@ describe('rate limiting', function () {
 
         $response = $this->postJson(route('auth.verification.send'));
 
-        $response->assertTooManyRequests();
+        $response->assertNoContent();
     });
 
     it('shares 5 password checks a minute between changing the password and deleting the account', function () {
@@ -253,6 +268,16 @@ describe('password defaults', function () {
             'The password field must contain at least one symbol.',
             'The password field must contain at least one number.',
         ]);
+    });
+
+    it('accepts a strong password in production without asking an external service whether it leaked', function () {
+        Http::fake();
+        $this->app->detectEnvironment(fn (): string => 'production');
+
+        $validator = Validator::make(['password' => 'Correct-Horse-42!'], ['password' => Password::defaults()]);
+
+        expect($validator->passes())->toBeTrue();
+        Http::assertNothingSent();
     });
 });
 

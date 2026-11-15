@@ -45,7 +45,8 @@ final class UserController extends Controller
     /**
      * Update a user.
      *
-     * Admins only. The admin flag can change too, but the last admin can't be demoted.
+     * Admins only. The name and the admin flag can change, but the last admin can't be demoted. The email of an
+     * account can't be changed: sending one answers 422.
      */
     public function update(UpdateUserRequest $request, User $user): UserResource
     {

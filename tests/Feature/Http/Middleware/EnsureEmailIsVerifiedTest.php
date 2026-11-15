@@ -52,7 +52,7 @@ it('lets a user whose email is not verified reach what verifying it needs', func
     $response->assertStatus($status);
 })->with([
     'show the account' => ['GET', 'auth.me', 200],
-    'change the name or email' => ['PATCH', 'auth.me.update', 200],
+    'change the name' => ['PATCH', 'auth.me.update', 200],
     'ask for a verification link' => ['POST', 'auth.verification.send', 204],
     'log out' => ['POST', 'auth.logout', 204],
     'log out everywhere' => ['POST', 'auth.logout-all', 204],

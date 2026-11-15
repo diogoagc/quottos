@@ -9,10 +9,8 @@ use App\Models\Category;
 use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
@@ -44,50 +42,27 @@ final class UserService
     }
 
     /**
-     * `is_admin` and `email_verified_at` aren't fillable, so they are set with forceFill().
-     *
-     * A new email address isn't verified: the user gets a verification link for it, and must use it before they can
-     * use the API again.
-     *
-     * Two requests with the same email can both pass the `unique` rule before either one is saved. The second one then
-     * hits the unique index, and gets the rule's 422 instead of a 500.
+     * `is_admin` isn't fillable, so it is set with forceFill(). The email of an account never changes.
      *
      * @throws LastAdminException
-     * @throws ValidationException
      */
     public function update(User $user, UpdateUserDto $payload): User
     {
-        try {
-            $user = DB::transaction(function () use ($user, $payload): User {
-                if ($payload->isAdmin === false && $this->isLastAdmin($user)) {
-                    throw LastAdminException::cannotDemote();
-                }
+        return DB::transaction(function () use ($user, $payload): User {
+            if ($payload->isAdmin === false && $this->isLastAdmin($user)) {
+                throw LastAdminException::cannotDemote();
+            }
 
-                $user->fill($payload->toArray());
+            $user->fill($payload->toArray());
 
-                if ($payload->isAdmin !== null) {
-                    $user->forceFill(['is_admin' => $payload->isAdmin]);
-                }
+            if ($payload->isAdmin !== null) {
+                $user->forceFill(['is_admin' => $payload->isAdmin]);
+            }
 
-                if ($user->isDirty('email')) {
-                    $user->forceFill(['email_verified_at' => null]);
-                }
+            $user->save();
 
-                $user->save();
-
-                return $user;
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages([
-                'email' => __('validation.unique', ['attribute' => 'email']),
-            ]);
-        }
-
-        if ($user->wasChanged('email')) {
-            $user->sendEmailVerificationNotification();
-        }
-
-        return $user;
+            return $user;
+        });
     }
 
     /**

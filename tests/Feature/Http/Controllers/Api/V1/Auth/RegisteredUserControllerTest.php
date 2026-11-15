@@ -2,7 +2,11 @@
 
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 it('creates a user and returns it with a bearer token', function () {
     $response = $this->postJson(route('auth.register'), [
@@ -33,6 +37,23 @@ it('creates an unverified user and emails them a verification link', function ()
     $user = User::query()->where('email', 'jane@example.com')->sole();
     expect($user->hasVerifiedEmail())->toBeFalse();
     Notification::assertSentTo($user, VerifyEmail::class);
+});
+
+it('still returns the user with their token, and reports the failure, when the verification email cannot be sent', function () {
+    Exceptions::fake();
+    Event::listen(NotificationSending::class, fn () => throw new TransportException('The mail server is down.'));
+
+    $response = $this->postJson(route('auth.register'), [
+        'name' => 'Jane Doe',
+        'email' => 'jane@example.com',
+        'password' => 'secret',
+        'password_confirmation' => 'secret',
+    ]);
+
+    $response->assertCreated();
+    expect($response->json('meta.token'))->toBeString()->not->toBeEmpty();
+    $this->assertDatabaseHas('users', ['email' => 'jane@example.com']);
+    Exceptions::assertReported(TransportException::class);
 });
 
 it('gives a token that can verify the email but not use the rest of the API yet', function () {

@@ -21,7 +21,8 @@ final class RegisteredUserController extends Controller
      * a session, so the response shows them their own account.
      *
      * A verification link is emailed to the new address. Until it is used, the token only works for the account, the
-     * verification endpoints and logging out.
+     * verification endpoints and logging out. The email can't be changed afterwards. An account that never verifies
+     * its email is deleted after a few days, which frees the email.
      */
     public function store(RegisterRequest $request): UserResource
     {

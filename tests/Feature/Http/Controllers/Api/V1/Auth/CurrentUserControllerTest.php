@@ -4,8 +4,6 @@ use App\Models\Author;
 use App\Models\Category;
 use App\Models\Quote;
 use App\Models\User;
-use Illuminate\Auth\Notifications\VerifyEmail;
-use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 
 describe('show', function () {
@@ -34,62 +32,33 @@ describe('update', function () {
         $response->assertUnauthorized();
     });
 
-    it('updates the name and email of the user', function () {
+    it('updates the name of the user', function () {
         $user = actingAsUser();
 
-        $response = $this->patchJson(route('auth.me.update'), [
-            'name' => 'Ada Lovelace',
-            'email' => 'ada@lovelace.test',
-        ]);
+        $response = $this->patchJson(route('auth.me.update'), ['name' => 'Ada Lovelace']);
 
         $response->assertOk()
             ->assertJsonPath('data.id', $user->id)
-            ->assertJsonPath('data.attributes.name', 'Ada Lovelace')
-            ->assertJsonPath('data.attributes.email', 'ada@lovelace.test');
+            ->assertJsonPath('data.attributes.name', 'Ada Lovelace');
+        expect($user->fresh()->name)->toBe('Ada Lovelace');
+    });
+
+    it('returns 422 when an email is sent, even the current one, and keeps the email and its verification', function (Closure $email) {
+        $user = actingAsUser();
+        $originalEmail = $user->email;
+
+        $response = $this->patchJson(route('auth.me.update'), ['name' => 'Ada Lovelace', 'email' => $email($user)]);
+
+        $response->assertUnprocessable()
+            ->assertJsonApiValidationErrors(['email' => 'The email of an account can\'t be changed.']);
         expect($user->fresh())
-            ->name->toBe('Ada Lovelace')
-            ->email->toBe('ada@lovelace.test');
-    });
-
-    it('asks the user to verify a new email address before using the API again', function () {
-        Notification::fake();
-        $user = actingAsUser();
-
-        $response = $this->patchJson(route('auth.me.update'), ['email' => 'ada@lovelace.test']);
-
-        $response->assertOk()->assertJsonPath('data.attributes.email_verified_at', null);
-        expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
-        Notification::assertSentTo($user, VerifyEmail::class);
-        $this->getJson(route('quotes.index'))->assertForbidden();
-    });
-
-    it('keeps the email verified when only the name changes', function () {
-        Notification::fake();
-        $user = actingAsUser();
-
-        $response = $this->patchJson(route('auth.me.update'), ['name' => 'Ada Lovelace', 'email' => $user->email]);
-
-        $response->assertOk();
-        expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
-        Notification::assertNothingSent();
-    });
-
-    it('lowercases the email', function () {
-        $user = actingAsUser();
-
-        $response = $this->patchJson(route('auth.me.update'), ['email' => 'Ada@Lovelace.TEST']);
-
-        $response->assertOk();
-        expect($user->fresh()->email)->toBe('ada@lovelace.test');
-    });
-
-    it('lets the user send back their current email', function () {
-        $user = actingAsUser();
-
-        $response = $this->patchJson(route('auth.me.update'), ['email' => $user->email]);
-
-        $response->assertOk();
-    });
+            ->email->toBe($originalEmail)
+            ->name->not->toBe('Ada Lovelace')
+            ->hasVerifiedEmail()->toBeTrue();
+    })->with([
+        'a new email' => [fn (User $user): string => 'ada@lovelace.test'],
+        'the current email' => [fn (User $user): string => $user->email],
+    ]);
 
     it('ignores the admin flag, so a user cannot promote themselves', function () {
         $user = actingAsUser();
@@ -102,18 +71,6 @@ describe('update', function () {
             ->isAdmin()->toBeFalse();
     });
 
-    it('returns 422 when another user already has the email, whatever its case', function () {
-        User::factory()->create(['email' => 'ada@lovelace.test']);
-        $user = actingAsUser();
-        $originalEmail = $user->email;
-
-        $response = $this->patchJson(route('auth.me.update'), ['email' => 'ADA@lovelace.test']);
-
-        $response->assertUnprocessable()
-            ->assertJsonApiValidationErrors(['email' => 'The email has already been taken.']);
-        expect($user->fresh()->email)->toBe($originalEmail);
-    });
-
     it('returns 422 when a field is invalid', function (string $field, mixed $value, string $message) {
         actingAsUser();
 
@@ -123,8 +80,6 @@ describe('update', function () {
     })->with([
         'name that is not a string' => ['name', ['Ada'], 'The name field must be a string.'],
         'name longer than 255 characters' => ['name', str_repeat('a', 256), 'The name field must not be greater than 255 characters.'],
-        'email that is not an email' => ['email', 'not-an-email', 'The email field must be a valid email address.'],
-        'email longer than 255 characters' => ['email', str_repeat('a', 50).'@'.str_repeat('b', 200).'.test', 'The email field must not be greater than 255 characters.'],
     ]);
 });
 

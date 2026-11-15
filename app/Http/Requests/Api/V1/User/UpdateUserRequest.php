@@ -6,8 +6,6 @@ use App\Dtos\User\UpdateUserDto;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 final class UpdateUserRequest extends FormRequest
 {
@@ -20,17 +18,9 @@ final class UpdateUserRequest extends FormRequest
     }
 
     /**
-     * Prepare the data for validation.
-     */
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => Str::lower($this->input('email'))]);
-        }
-    }
-
-    /**
      * Get the validation rules that apply to the request.
+     *
+     * The email of an account never changes, so sending one is refused instead of silently ignored.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -38,13 +28,7 @@ final class UpdateUserRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'email' => [
-                'sometimes',
-                'string',
-                'email',
-                'max:255',
-                Rule::unique(User::class, 'email')->ignore($this->userBeingUpdated()),
-            ],
+            'email' => ['prohibited'],
             'is_admin' => ['sometimes', 'boolean'],
         ];
     }
@@ -55,6 +39,18 @@ final class UpdateUserRequest extends FormRequest
     private function userBeingUpdated(): User
     {
         return $this->route('user');
+    }
+
+    /**
+     * Get the error messages for the defined validation rules.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'email.prohibited' => 'The email of an account can\'t be changed.',
+        ];
     }
 
     /**

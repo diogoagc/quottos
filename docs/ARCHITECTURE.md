@@ -216,11 +216,11 @@ Moving to MySQL or PostgreSQL later needs no code change: the code uses Eloquent
 
 **Decision.** Nothing is queued. Emails are sent during the request.
 
-**Why.** A queue worker is one more process to deploy, supervise and monitor. At this API's scale, sending an email inline costs a few hundred milliseconds on a handful of endpoints (register, change email, password reset).
+**Why.** A queue worker is one more process to deploy, supervise and monitor. At this API's scale, sending an email inline costs a few hundred milliseconds on a handful of endpoints (register, a new verification link, password reset).
 
 **Advantages.** Simpler to run: `php artisan serve` locally, PHP-FPM and a cron entry in production.
 
-**Disadvantages.** A slow or failing mail server slows down or fails those requests. When that matters, making the notifications implement `ShouldQueue` and running a worker is a small change.
+**Disadvantages.** A slow mail server slows those requests down. A failing one doesn't fail them: registering and asking for a password reset report the failure (`rescue()`) and answer as usual, because the account is already saved and the user can ask for a new email. Only `POST /auth/email/verification-notification`, whose whole job is sending, answers `500`. When that matters, making the notifications implement `ShouldQueue` and running a worker is a small change.
 
 ### 3.7 UUIDv7 primary keys
 
@@ -911,7 +911,7 @@ DB::statement('CREATE UNIQUE INDEX tags_created_by_name_unique ON tags (created_
 
 ### 7.1 Sanctum personal access tokens, no sessions
 
-**Decision.** Clients authenticate with [Sanctum](https://laravel.com/docs/sanctum) personal access tokens, sent as `Authorization: Bearer <token>`. The API uses no sessions, cookies or CSRF tokens. The token comes back in the `meta` of the user resource when registering or logging in.
+**Decision.** Clients authenticate with [Sanctum](https://laravel.com/docs/sanctum) personal access tokens, sent as `Authorization: Bearer <token>`. The API uses no sessions, cookies or CSRF tokens. The token comes back in the `meta` of the user resource when registering or logging in. `config/sanctum.php` says so too: `guard` is empty, so Sanctum only reads the bearer token and never a session, and `routes` is `false`, so `/sanctum/csrf-cookie` doesn't exist.
 
 **Why.** Bearer tokens work the same from a browser, a mobile app, a server or `curl`. Sanctum is Laravel's own, light, and stores tokens hashed in the database.
 
@@ -1052,9 +1052,11 @@ final class PostPolicy
 
 **Disadvantages.** `APP_URL` must be exactly the URL the API is served at, or signatures won't match.
 
+**Behind a proxy.** `config/trustedproxy.php` reads `TRUSTED_PROXIES`: the IPs or CIDR ranges of the proxies in front of the app (a load balancer, Cloudflare), or `*`. Laravel's `TrustProxies` middleware then takes the client's IP and the scheme from their `X-Forwarded-*` headers. Without it, every client behind the proxy has the proxy's IP, so each per-IP rate limit is one bucket shared by everybody, and the app sees HTTP, so it sends no `Strict-Transport-Security`. It's empty by default: no proxy is trusted, so a client can't forge its IP. `tests/Feature/Config/TrustedProxyTest.php` checks both.
+
 ### 9.4 CORS for token clients
 
-**Decision.** `config/cors.php` allows the origins in `CORS_ALLOWED_ORIGINS`, a comma-separated list such as `https://quottos.com,https://www.quottos.com` (every origin, `*`, by default), with `supports_credentials` off. Its `paths` are `v1/*` instead of Laravel's `api/*`, since the routes have no `/api` prefix.
+**Decision.** `config/cors.php` allows the origins in `CORS_ALLOWED_ORIGINS`, a comma-separated list such as `https://quottos.com,https://www.quottos.com` (every origin, `*`, by default), with `supports_credentials` off. Its `paths` are `v1/*` instead of Laravel's `api/*`, since the routes have no `/api` prefix, and `max_age` is an hour, so a browser doesn't send a preflight request before every call.
 
 **Why.** The API uses Bearer tokens, not cookies, so a page on another origin can only send a token it already has. Restricting origins is still possible per environment.
 
@@ -1062,7 +1064,7 @@ final class PostPolicy
 
 **Decision.** In production only:
 
-- `Password::defaults()` requires 12 characters, mixed case, letters, numbers and symbols, and checks the password against known breaches. Elsewhere, 2 characters are enough, to keep local testing fast.
+- `Password::defaults()` requires 12 characters, mixed case, letters, numbers and symbols, without `uncompromised()`: that rule sends part of the password's hash to an external service during the request, and the API calls no external service to check a password. Elsewhere, 2 characters are enough, to keep local testing fast.
 - `DB::prohibitDestructiveCommands()` blocks `db:wipe` and `migrate:fresh`, `refresh`, `reset` and `rollback`.
 - `SeedCommand::prohibit()` blocks `db:seed`, `--force` included: the seeders create accounts whose password is `password`.
 
@@ -1089,7 +1091,7 @@ final class PostPolicy
 
 ### 10.1 A usage log written after the response
 
-**Decision.** The global `LogApiRequests` middleware records one row per `/v1` request in `api_request_logs`, through the `RecordApiUsage` action: the user (or `null`), the method, the route name and pattern, the status code and the duration. It writes in `terminate()`, after the response has been sent, and a failing write is reported without failing the request.
+**Decision.** The global `LogApiRequests` middleware records one row per `/v1` request in `api_request_logs`, through the `RecordApiUsage` action: the user (or `null`), the method, the route name and pattern, the status code and the duration. It writes in `terminate()`, after the response has been sent, and a failing write is reported without failing the request. Nothing is logged in maintenance mode (`php artisan down`), so the database gets no writes while it's restored or migrated.
 
 **Why.** Usage statistics without an external service. Keeping the route *pattern* (`/v1/posts/{post}`) instead of the URL makes requests to one endpoint add up, and keeps ids, query strings and signatures out of the log. No body, header, token or IP address is stored.
 
@@ -1109,16 +1111,17 @@ final class PostPolicy
 
 ### 10.3 Retention and scheduled cleanups
 
-**Decision.** Tables that grow with traffic keep their rows for `LOGS_RETENTION_DAYS` days, 90 by default (`config/logs.php`, `null` keeps them forever). Two commands, scheduled daily in `routes/console.php`, clean up through Actions:
+**Decision.** Tables that grow with traffic keep their rows for `LOGS_RETENTION_DAYS` days, 90 by default (`config/logs.php`, `null` keeps them forever). Accounts that never verify their email are kept `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` days, 7 by default (`config/accounts.php`, `null` keeps them forever). Three commands, scheduled daily in `routes/console.php`, clean up through Actions:
 
 | Command | Action(s) | What it deletes |
 | --- | --- | --- |
 | `app:prune-logs` | `PruneLogs` | Log rows older than the retention, a chunk at a time |
 | `app:prune-expired-tokens` | `PruneExpiredAccessTokens`, `PruneExpiredPasswordResetTokens` | Expired password reset tokens, and access tokens given an expiry |
+| `app:prune-unverified-users` | `PruneUnverifiedUsers` | Accounts older than their retention that never verified their email, for good, with their tokens. Admins and deleted accounts are kept |
 
 In production, one cron entry runs `php artisan schedule:run` every minute.
 
-**Why.** Logs that grow forever slow the database and keep personal data longer than needed. The retention is configurable because the right value depends on the use.
+**Why.** Logs that grow forever slow the database and keep personal data longer than needed. The retention is configurable because the right value depends on the use. An email can never be changed, so an account registered with a mistyped address, or with somebody else's, would keep that email taken forever: deleting it frees the email. A command run by hand applies the same retention as the schedule, so it never deletes an account that was just created.
 
 **Disadvantages.** The scheduler needs a cron entry: forgetting it means nothing is cleaned.
 
@@ -1182,7 +1185,7 @@ class MakeAdminCommand extends Command
 - Each rule of an Index Form Request has a one-line PHPDoc that becomes the parameter's description.
 - `/** @status 201 */` above a `return` documents a `201 Created`.
 - `AppServiceProvider::configureApiDocs()` adds what Scramble can't infer: the `429` with its `Retry-After` header on every operation, the `400` of the lists, the `403` of unverified users, the JSON:API error schema for every error, and the body of a `DELETE` that takes one.
-- `config/scramble.php` documents only `v1`, holds the overview shown on the docs home page, and uses `MiddlewareAuthSecurityStrategy`, which marks every route behind `auth:sanctum` as needing a Bearer token.
+- `config/scramble.php` documents only `v1`, holds the overview shown on the docs home page, and uses `MiddlewareAuthSecurityStrategy`, which marks every route behind `auth:sanctum` as needing a Bearer token. Its `middleware` leaves out the `web` group, so opening the docs starts no session and sets no cookie.
 
 **Why.** Hand-written API docs drift from the code. Generated docs can't, and writing them as PHPDoc keeps the explanation next to the code it explains.
 
@@ -1207,11 +1210,13 @@ class MakeAdminCommand extends Command
 | `bootstrap/app.php` | `apiPrefix: ''`, `throttleApi()`, `trustHosts()`, two global middleware, `redirectGuestsTo(null)`, the `verified` alias, JSON errors | Sections [5.4](#54-one-error-format-rendered-in-one-place), [7.5](#75-401-and-403-instead-of-redirects), [9](#9-security-hardening), [10.1](#101-a-usage-log-written-after-the-response) |
 | `config/database.php` | SQLite in WAL mode, with a 5-second `busy_timeout`, `synchronous` set to `NORMAL` and `transaction_mode` to `IMMEDIATE` | [Section 3.5](#35-sqlite-everywhere-production-included) |
 | `config/hashing.php` | Published, `driver` set to `argon2id` | [Section 9.6](#96-argon2id-password-hashes) |
-| `config/cors.php` | Published, `paths` on `v1/*`, origins from `CORS_ALLOWED_ORIGINS`, no credentials | [Section 9.4](#94-cors-for-token-clients) |
-| `config/sanctum.php` | Published by `install:api`, `expiration` left `null` | [Section 7.3](#73-tokens-that-never-expire) |
-| `config/scramble.php` | Published, only `v1`, the overview, the security strategy | [Section 12](#12-api-documentation) |
+| `config/cors.php` | Published, `paths` on `v1/*`, origins from `CORS_ALLOWED_ORIGINS`, no credentials, `max_age` of an hour | [Section 9.4](#94-cors-for-token-clients) |
+| `config/sanctum.php` | Published by `install:api`, `expiration` left `null`, `guard` emptied and `routes` off | Sections [7.1](#71-sanctum-personal-access-tokens-no-sessions) and [7.3](#73-tokens-that-never-expire) |
+| `config/scramble.php` | Published, only `v1`, the overview, the security strategy, no `web` middleware | [Section 12](#12-api-documentation) |
 | `config/logs.php` | New: `retention_days` from `LOGS_RETENTION_DAYS` | [Section 10.3](#103-retention-and-scheduled-cleanups) |
-| `.env.example` | `APP_NAME`, `APP_URL=http://localhost:8000`, `CORS_ALLOWED_ORIGINS`, `LOGS_RETENTION_DAYS`, no `VITE_*`, no `BCRYPT_ROUNDS` | `APP_URL` matches `php artisan serve`, so signed links work locally. Laravel's default `MAIL_MAILER=log` is kept: mails go to the log file. Passwords use Argon2id ([section 9.6](#96-argon2id-password-hashes)) |
+| `config/accounts.php` | New: `unverified_retention_days` from `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` | [Section 10.3](#103-retention-and-scheduled-cleanups) |
+| `config/trustedproxy.php` | New: `proxies` from `TRUSTED_PROXIES`, none by default | [Section 9.3](#93-urls-built-from-app_url-and-trusted-hosts) |
+| `.env.example` | `APP_NAME`, `APP_URL=http://localhost:8000`, `CORS_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `UNVERIFIED_ACCOUNTS_RETENTION_DAYS`, `LOGS_RETENTION_DAYS`, no `VITE_*`, no `BCRYPT_ROUNDS` | `APP_URL` matches `php artisan serve`, so signed links work locally. Laravel's default `MAIL_MAILER=log` is kept: mails go to the log file. Passwords use Argon2id ([section 9.6](#96-argon2id-password-hashes)) |
 | `.env.testing` | New, committed: SQLite at `database/testing.sqlite`, array cache, mail and session, `sync` queue, a cheap Argon2id | [Section 14.2](#142-a-real-database) |
 | `phpunit.xml` | An `Arch` test suite, and no database override | The tests use `.env.testing`'s database |
 | `routes/web.php` | Only `/`, without the `web` group | [Section 3.4](#34-the-root-url-describes-the-api) |

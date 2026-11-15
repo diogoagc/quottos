@@ -112,7 +112,7 @@ describe('unverified user', function () {
         $response->assertStatus($status);
     })->with([
         'show the account' => ['GET', 'auth.me', [], 200],
-        'fix the email' => ['PATCH', 'auth.me.update', ['email' => 'fixed@example.com'], 200],
+        'change the name' => ['PATCH', 'auth.me.update', ['name' => 'Ada Lovelace'], 200],
         'ask for a verification link' => ['POST', 'auth.verification.send', [], 204],
         'log out' => ['POST', 'auth.logout', [], 204],
         'log out everywhere' => ['POST', 'auth.logout-all', [], 204],

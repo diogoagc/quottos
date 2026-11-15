@@ -27,11 +27,9 @@ final class CurrentUserController extends Controller
     }
 
     /**
-     * Update the current user's name and email.
+     * Update the current user's name.
      *
-     * Works before the email address is verified, so a mistyped address can be fixed. A new email address must be
-     * verified again: a verification link is sent to it, and until it is used, the token only works for the account,
-     * the verification endpoints and logging out.
+     * The email of an account can't be changed: sending one answers 422.
      */
     public function update(UpdateProfileRequest $request): UserResource
     {

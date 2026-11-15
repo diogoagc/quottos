@@ -73,7 +73,7 @@
   2. `bootstrap/app.php` calls `$middleware->trustHosts()`, which trusts the host of `APP_URL` and its subdomains. Laravel only checks the host when the app reads the request's own URL, as it does for the pagination links and the signature check, and then answers `400` for another host. It's off in `local` and during tests, so no test covers it.
   3. On the server, nginx gets a catch-all `default_server` that drops requests for any other host before they reach PHP ([2.7](#27-nginx-and-https)).
 
-- [ ] <a id="s3"></a>**S3. Trust the proxy, if there is one in front of nginx.**
+- [x] <a id="s3"></a>**S3. Trust the proxy, if there is one in front of nginx.** Done in the code: set `TRUSTED_PROXIES` in the production `.env` to the proxy's IPs or CIDR ranges (`config/trustedproxy.php`), instead of editing `bootstrap/app.php`.
 
   No trusted proxies are configured. That is fine when nginx on the server terminates HTTPS itself, as in Part 2. Behind Cloudflare, a load balancer or any proxy that terminates TLS:
   - every client has the proxy's IP, so each per-IP rate limit (guests, register, password reset) becomes one bucket shared by everybody;
@@ -158,7 +158,7 @@
 
   The random quote still sorts every published quote by `RANDOM()`. That's fine for thousands of quotes. Far beyond that, pick a random offset from a count instead.
 
-- [ ] <a id="i5"></a>**I5. Decide what happens when the mailer fails.** Emails are sent during the request: the README chose that, so no queue worker is needed. The consequences:
+- [x] <a id="i5"></a>**I5. Decide what happens when the mailer fails.** Done without a queue: registering and `POST /auth/forgot-password` now report a failing mailer and answer as usual, so nothing answers `500` after the account was saved. The SMTP round trip still makes forgot-password slower for emails that have an account. Emails are sent during the request: the README chose that, so no queue worker is needed. The consequences:
   - When SMTP fails, `POST /auth/register` answers `500` after the account was created. The client never gets the token, and the email is now taken. The user can recover by logging in and asking for a new link, but most won't know to.
   - `POST /auth/forgot-password` answers `500` only for emails that have an account. Even when mail works, it's slower for them, because of the SMTP round trip. That undoes the "same response whether or not the email has an account" promise in `AuthService`. The impact is low, because registering already tells whether an email is taken.
 
@@ -166,9 +166,9 @@
 
 - [ ] <a id="i6"></a>**I6. Get told about errors.** Today errors only land in `storage/logs`. Without a new dependency, set `LOG_STACK=daily,slack` and `LOG_SLACK_WEBHOOK_URL`. The `slack` channel shares `LOG_LEVEL`, so `LOG_LEVEL=error` sends every error to both. With approval for a new dependency, an error tracker such as Sentry, Flare or Laravel Nightwatch does better. Also add an external uptime monitor ([2.13](#213-monitoring)).
 
-- [x] <a id="i7"></a>**I7. The strict password rules only apply in `production`.** Decided: kept as is. `configurePasswordDefaults()` applies the strict rule (12 characters, mixed case, numbers, symbols, not leaked) when `APP_ENV` is exactly `production`, and `Password::min(2)` everywhere else. So spell `APP_ENV=production` exactly on the production server ([C3](#c3)), and remember that any other environment, such as a staging server, accepts 2-character passwords.
+- [x] <a id="i7"></a>**I7. The strict password rules only apply in `production`.** Decided: kept as is. `configurePasswordDefaults()` applies the strict rule (12 characters, mixed case, numbers, symbols; the leaked-password check was removed, since it calls an external service) when `APP_ENV` is exactly `production`, and `Password::min(2)` everywhere else. So spell `APP_ENV=production` exactly on the production server ([C3](#c3)), and remember that any other environment, such as a staging server, accepts 2-character passwords.
 
-- [ ] <a id="i8"></a>**I8. Clean up accounts that never verify.** Registering with someone else's email takes that email until its real owner resets the password, and accounts that never verify stay forever. Schedule the force deletion of accounts that have stayed unverified past a deadline, such as 7 days. Be careful: changing the email also clears `email_verified_at`, so also check that the account owns no content, or keep a "verified once" date.
+- [x] <a id="i8"></a>**I8. Clean up accounts that never verify.** Done: `app:prune-unverified-users`, scheduled daily, force deletes the accounts that never verified their email after `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` days (7 by default, `null` never). Emails can no longer be changed, so the caution below about email changes is moot. Registering with someone else's email takes that email until its real owner resets the password, and accounts that never verify stay forever. Schedule the force deletion of accounts that have stayed unverified past a deadline, such as 7 days. Be careful: changing the email also clears `email_verified_at`, so also check that the account owns no content, or keep a "verified once" date.
 
 - [ ] <a id="i9"></a>**I9. Decide how long to keep deleted accounts.** Deleting an account soft deletes it, so its name, email and password hash stay forever. That's on purpose: it allows `UserService::restore()` and keeps the email taken. If you have users in the EU, GDPR's right to erasure and storage limitation apply. Decide on a period after which deleted accounts are anonymized or deleted, and publish a privacy policy and terms of use, since users submit content. This is not legal advice: decide it with whoever is responsible for the service.
 
@@ -184,14 +184,14 @@
 
 ### 1.3 Enhancements
 
-- [ ] <a id="e1"></a>**E1. Make Sanctum token-only.** `config/sanctum.php` has `'guard' => ['web']`, so Sanctum tries the session guard before the bearer token. The API routes have no session, so it never matches, but `'guard' => []` says what the app really does.
+- [x] <a id="e1"></a>**E1. Make Sanctum token-only.** Done: `'guard' => []` and `'routes' => false`, so `/sanctum/csrf-cookie` is gone too. `config/sanctum.php` has `'guard' => ['web']`, so Sanctum tries the session guard before the bearer token. The API routes have no session, so it never matches, but `'guard' => []` says what the app really does.
 - [ ] <a id="e2"></a>**E2. Prefix the tokens.** `SANCTUM_TOKEN_PREFIX=quottos_` makes a leaked token easy to recognize, and easy to match with a secret-scanning pattern. Existing tokens keep working.
-- [ ] <a id="e3"></a>**E3. Serve the docs without a session.** `config/scramble.php` adds the `web` group to `/docs/api` and `/docs/api.json`, so every visit to the public docs starts a session and sets a cookie for nothing. Scramble's own default is `[RestrictedDocsAccess::class]` alone, and the `viewApiDocs` gate already accepts guests. Use it, then check the docs page.
-- [ ] <a id="e4"></a>**E4. Tighten CORS once the clients are known.** `*` is safe with bearer tokens. When the clients are known, list them in `CORS_ALLOWED_ORIGINS`. `max_age` is `0`, so browsers send a preflight before every non-simple request. An hour (`3600`) avoids most of them.
-- [ ] <a id="e5"></a>**E5. Make the login take the same time either way.** `AuthService::login()` skips `Hash::check()` when no account has the email, so a wrong email answers faster than a wrong password. The impact is low, since registering already tells whether an email is taken. To even it out, check against a dummy hash, or wrap the check in `Illuminate\Support\Timebox`.
+- [x] <a id="e3"></a>**E3. Serve the docs without a session.** Done. `config/scramble.php` adds the `web` group to `/docs/api` and `/docs/api.json`, so every visit to the public docs starts a session and sets a cookie for nothing. Scramble's own default is `[RestrictedDocsAccess::class]` alone, and the `viewApiDocs` gate already accepts guests. Use it, then check the docs page.
+- [ ] <a id="e4"></a>**E4. Tighten CORS once the clients are known.** `max_age` is now `3600`. Listing the origins is still to do. `*` is safe with bearer tokens. When the clients are known, list them in `CORS_ALLOWED_ORIGINS`. `max_age` is `0`, so browsers send a preflight before every non-simple request. An hour (`3600`) avoids most of them.
+- [x] <a id="e5"></a>**E5. Make the login take the same time either way.** Done: `LogInUser` hashes the password when no account has the email. `AuthService::login()` skips `Hash::check()` when no account has the email, so a wrong email answers faster than a wrong password. The impact is low, since registering already tells whether an email is taken. To even it out, check against a dummy hash, or wrap the check in `Illuminate\Support\Timebox`.
 - [x] <a id="e6"></a>**E6. Mind bcrypt's 72 bytes.** Done: `config/hashing.php` is published with `argon2id` as the default driver, so `HASH_DRIVER` doesn't need setting. A local database seeded with bcrypt hashes needs `migrate:fresh --seed`. bcrypt reads only the first 72 bytes of a password and silently ignores the rest. Before launch, no password has been hashed yet, so switching to Argon2id (`HASH_DRIVER=argon2id`) costs nothing now and avoids a migration later.
 - [x] <a id="e7"></a>**E7. Lowercase the email in `app:make-admin`.** Done. Emails are stored in lowercase, but the command looks the email up as typed, so `Jane@Example.com` answers "No user found".
-- [ ] <a id="e8"></a>**E8. Stop request logging in maintenance mode.** `LogApiRequests::terminate()` runs for every request, the `503`s of `php artisan down` included, so the database keeps getting writes in maintenance mode. Skip the log when `app()->isDownForMaintenance()`. Until then, stop PHP-FPM during a restore ([2.10](#210-backups-and-restore)).
+- [x] <a id="e8"></a>**E8. Stop request logging in maintenance mode.** Done. `LogApiRequests::terminate()` runs for every request, the `503`s of `php artisan down` included, so the database keeps getting writes in maintenance mode. Skip the log when `app()->isDownForMaintenance()`. Until then, stop PHP-FPM during a restore ([2.10](#210-backups-and-restore)).
 - [x] <a id="e9"></a>**E9. Keep the seeder out of production.** Done: `configureCommands()` calls `SeedCommand::prohibit()` in production, so `db:seed` refuses to run there even with `--force`, and so does `migrate --seed`.
 - [ ] <a id="e10"></a>**E10. Take the pending updates.** `composer outdated --direct` lists `laravel/framework` 13.42.0, `laravel/sanctum` 4.4.0, `laravel/tinker` 3.1.0 and some dev tools. Dependabot will open them: merge them before launch.
 - [ ] <a id="e11"></a>**E11. Raise Larastan's level.** The roadmap plans it: level 6 now, one step at a time.
@@ -206,7 +206,7 @@ You don't need to do anything about these:
 - Named rate limiters per user or IP, with strict buckets for login, register, password reset, password checks and verification.
 - Every authorization decision is a Policy, private records answer `404`, and admins pass through `before()`.
 - `is_admin` and `email_verified_at` aren't mass assignable, so users can't promote themselves.
-- Strict passwords in production, checked against leaked passwords. A password change or reset revokes every token.
+- Strict passwords in production. A password change or reset revokes every token.
 - Email verification with signed, expiring links, checked against the user and their current email.
 - `DB::prohibitDestructiveCommands()` in production, and strict models elsewhere.
 - `IMMEDIATE` transactions on SQLite, row locks where they matter, and unique-index fallbacks for races.
@@ -586,7 +586,7 @@ Registering needs working email, which you need anyway.
      -d '{"name": "Your Name", "email": "you@example.com", "password": "<strong password>", "password_confirmation": "<strong password>"}'
    ```
 
-   The production password rule applies: at least 12 characters, mixed case, a number and a symbol, and not found in a known data breach. Keep the `meta.token` from the response.
+   The production password rule applies: at least 12 characters, mixed case, a number and a symbol. Keep the `meta.token` from the response.
 2. Open the verification email and `POST` to its link with the token:
 
    ```bash
@@ -603,7 +603,7 @@ Add a second admin the same way, so that one lost account doesn't lock you out o
 
 ### 2.9 Scheduler
 
-The scheduler runs `app:prune-expired-tokens` and `app:prune-logs` every day at midnight ([I2](#i2)), but only if something calls it every minute. Run it as `quottos`: run `sudo -iu quottos crontab -e` and add:
+The scheduler runs `app:prune-expired-tokens`, `app:prune-logs` and `app:prune-unverified-users` every day at midnight ([I2](#i2)), but only if something calls it every minute. Run it as `quottos`: run `sudo -iu quottos crontab -e` and add:
 
 ```cron
 * * * * * cd /var/www/quottos && php artisan schedule:run >> /dev/null 2>&1
@@ -770,7 +770,7 @@ That last job, added to `.github/workflows/tests.yml`:
 | Change a setting | Edit `.env`, then `php artisan optimize` and `sudo systemctl reload php8.5-fpm` |
 | Maintenance mode | `php artisan down --retry=60`, then `php artisan up`. The API answers `503` as JSON. |
 | Make a user an admin | `php artisan app:make-admin someone@example.com` |
-| Prune now, without waiting for midnight | `php artisan app:prune-expired-tokens` and `php artisan app:prune-logs` |
+| Prune now, without waiting for midnight | `php artisan app:prune-expired-tokens`, `php artisan app:prune-logs` and `php artisan app:prune-unverified-users` |
 | Change how long the logs are kept | Set `LOGS_RETENTION_DAYS` in `.env` (`null` keeps them forever), then `php artisan optimize` |
 | Restore a deleted account | `php artisan tinker`, then `app(\App\Services\User\UserService::class)->restore(\App\Models\User::withTrashed()->where('email', 'someone@example.com')->firstOrFail());` |
 | Revoke every token of a user | `php artisan tinker`, then `\App\Models\User::where('email', 'someone@example.com')->firstOrFail()->tokens()->delete();` |

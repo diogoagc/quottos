@@ -2,6 +2,7 @@
 
 use App\Console\Commands\PruneExpiredTokensCommand;
 use App\Console\Commands\PruneLogsCommand;
+use App\Console\Commands\PruneUnverifiedUsersCommand;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -15,3 +16,4 @@ Artisan::command('inspire', function () {
  */
 Schedule::command(PruneExpiredTokensCommand::class)->daily();
 Schedule::command(PruneLogsCommand::class)->daily();
+Schedule::command(PruneUnverifiedUsersCommand::class)->daily();
