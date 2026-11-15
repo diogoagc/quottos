@@ -98,13 +98,13 @@
 
 - [x] <a id="c1"></a>**C1. Tune SQLite for concurrent requests.** Done: `config/database.php` has the three lines below, and `tests/Feature/Config/DatabaseTest.php` checks the pragmas. `migrate:fresh --seed` ran three times in a row on a WAL database, with `PRAGMA integrity_check` answering `ok` each time.
 
-  `config/database.php` hard-codes `busy_timeout`, `journal_mode` and `synchronous` to `null`, so production runs SQLite's default rollback journal, where a writer blocks every reader. And nearly every request writes:
+  Without these settings SQLite uses its rollback journal, where a writer blocks every reader, and nearly every request writes:
   - the usage log row (`api_request_logs`);
   - Sanctum's `last_used_at` on the token, on every authenticated request;
   - the rate limiter counters, with the `database` cache store ([C2](#c2));
   - a quote serve, on each random quote.
 
-  **Fix:**
+  What `config/database.php` sets, so the production `.env` needs nothing for it:
 
   ```php
   'busy_timeout' => env('DB_BUSY_TIMEOUT', 5000),
@@ -150,9 +150,10 @@
 
 - [x] <a id="i1"></a>**I1. Access tokens never expire.** Decided: they are meant to last, and the docs now say so. The README and the API docs at `/docs/api` tell clients that there is nothing to refresh, and that a token works until it's revoked (logging out, logging out everywhere, a password change or reset, or deleting the account). `config/sanctum.php` keeps `'expiration' => null`.
 
-- [x] <a id="i2"></a>**I2. Schedule the cleanups.** Done. `routes/console.php` runs two commands every day at midnight. Both call actions in `app/Actions`, which do the database writes:
+- [x] <a id="i2"></a>**I2. Schedule the cleanups.** Done. `routes/console.php` runs three commands every day at midnight UTC (the app's time zone). Each calls an action in `app/Actions`, which does the database writes:
   - `app:prune-expired-tokens` deletes the expired password reset tokens, and any access token that was given an expiry. Tokens without one, which today is all of them, are always kept.
   - `app:prune-logs` deletes the logs past their retention ([I3](#i3)).
+  - `app:prune-unverified-users` deletes the accounts that never verified their email ([I8](#i8)).
 
   On the server, the cron entry that runs the scheduler is still needed ([2.9](#29-scheduler)).
 
@@ -166,7 +167,7 @@
   | The content quota count, on every create | `SCAN quotes` | `SEARCH quotes USING INDEX quotes_created_by_index` |
   | "This author still has quotes", before deleting | `SCAN quotes` | `SEARCH quotes USING COVERING INDEX quotes_author_id_index` |
 
-  `quote_serves.quote_id` is indexed too, because deleting a quote sets the `quote_id` of its serves to null. The `user_id` and `actor_id` columns of the logs are left out: users are only soft deleted, and nothing reads the logs by user yet.
+  `quote_serves.quote_id` is indexed too, because deleting a quote sets the `quote_id` of its serves to null. The `user_id` and `actor_id` columns of the logs are left out, since nothing reads the logs by user yet. See [I15](#i15) for the one case where that may start to cost.
 
   The random quote still sorts every published quote by `RANDOM()`. That's fine for thousands of quotes. Far beyond that, pick a random offset from a count instead.
 
@@ -192,6 +193,8 @@
 
 - [ ] <a id="i13"></a>**I13. Only deploy what CI passed.** CI tests every push but deploys nothing. Either deploy by hand once CI is green, or add a job that runs after the tests on `main` and calls the deployment hook ([2.14](#214-using-laravel-forge-instead)).
 
+- [ ] <a id="i15"></a>**I15. Watch the daily prune of unverified accounts as the logs grow.** `app:prune-unverified-users` force deletes users. SQLite then sets `user_id` to null in `api_request_logs` and `quote_serves`, and `actor_id` in `audit_logs` and `moderation_transitions`. Those columns have no index, so SQLite scans each of those tables once for every deleted account. With a few hundred thousand log rows that's fast. With millions of rows and many unverified accounts a day, the nightly run may hold the write lock for seconds. If `database is locked` shows up in the logs around midnight, add an index on those four columns in a new migration.
+
 - [x] <a id="i14"></a>**I14. Update the docs after these changes.** Done: the README covers token expiry, SQLite and retention, and `docs/QUOTTOS.md` and `docs/ARCHITECTURE.md` describe the rate limits of [S4](#s4) and [S5](#s5).
 
 ### 1.3 Enhancements
@@ -214,7 +217,7 @@
 
 You don't need to do anything about these:
 
-- Tests (736, with architecture tests), Larastan, Pint and `composer audit` all run in CI, and Dependabot keeps the Composer packages and Actions up to date.
+- Tests (790, with architecture tests), Larastan, Pint and `composer audit` all run in CI, and Dependabot keeps the Composer packages and Actions up to date.
 - Every error is a JSON:API error object, with no HTML and no redirects. Traces are only shown with `APP_DEBUG=true`, and every `404` says the same thing.
 - Security headers come on every response (`nosniff`, `no-referrer`, `DENY`, a `default-src 'none'` CSP, and HSTS over HTTPS).
 - Named rate limiters per user or IP, with strict buckets for login (per email + IP, per IP and per email), register, password reset, password checks and verification, and hourly caps on what sends emails.
@@ -231,7 +234,18 @@ You don't need to do anything about these:
 
 ## Part 2: Production guide
 
-This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.5, Redis and SQLite, with HTTPS from Let's Encrypt. Replace `api.example.com` with your domain throughout. [2.14](#214-using-laravel-forge-instead) maps the same steps to Laravel Forge.
+This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.5, Redis and SQLite, with HTTPS from Let's Encrypt. The API is served at `api.quottos.com` and emails come from `quottos.com`: if yours differ, replace both throughout. [2.14](#214-using-laravel-forge-instead) maps the same steps to Laravel Forge.
+
+**Launch order.** Follow the sections in order; each one assumes the ones before it:
+
+1. [2.2](#22-what-to-create-first): accounts and DNS, which take time to propagate, so start them first.
+2. [2.3](#23-prepare-the-code): CI is green on the commit you deploy.
+3. [2.4](#24-provision-the-server) to [2.7](#27-nginx-and-https): server, `.env`, code, nginx and HTTPS.
+4. [2.8](#28-create-the-first-admin): your admin account, which also proves that email works.
+5. [2.9](#29-scheduler) and [2.10](#210-backups-and-restore): the cron entries for the cleanups and the backups.
+6. [2.12](#212-smoke-tests-after-every-deployment) and [2.13](#213-monitoring): smoke tests, then monitoring, before telling anyone the API is live.
+
+**Run every `php artisan` command as `quottos`** (`sudo -iu quottos`), never as root. A command run as root can create root-owned files in `storage/` or `bootstrap/cache/`, which PHP-FPM, running as `quottos`, then can't write: every request answers `500`.
 
 ### 2.1 Where to host it
 
@@ -245,9 +259,9 @@ This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.
 
 ### 2.2 What to create first
 
-- [ ] **A domain or subdomain**, such as `api.example.com`, with an `A` record (and `AAAA` for IPv6) pointing to the server.
+- [ ] **The `api.quottos.com` DNS records**: an `A` record (and `AAAA` for IPv6) pointing to the server.
 - [ ] **The server**: Ubuntu 24.04 LTS, reachable with your SSH key.
-- [ ] **A mail provider account**, with the sending domain verified (SPF, DKIM, DMARC) and SMTP credentials ([C4](#c4)).
+- [ ] **A mail provider account**, with `quottos.com` verified as a sending domain (its SPF, DKIM and DMARC DNS records) and SMTP credentials ([C4](#c4)).
 - [ ] **Off-site storage for backups**: an S3, Backblaze B2 or Cloudflare R2 bucket, with an access key limited to that bucket.
 - [ ] **An uptime monitor**, such as UptimeRobot, Better Stack or Oh Dear.
 - [ ] **Somewhere to receive error alerts**: a Slack webhook or an error tracker ([I6](#i6)).
@@ -255,7 +269,7 @@ This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.
 
 ### 2.3 Prepare the code
 
-1. The only code blocker left is [S3](#s3), and only if there's a proxy.
+1. No code change is needed. If a proxy or CDN (Cloudflare, a load balancer) will sit in front of nginx, note its IP ranges for `TRUSTED_PROXIES` in [2.5](#25-the-production-env) ([S3](#s3)).
 2. Run the quality gate, which runs the same steps as CI:
 
    ```bash
@@ -392,7 +406,7 @@ APP_ENV=production
 # Generated once by `php artisan key:generate --force`. Never regenerate it casually (see 2.15).
 APP_KEY=
 APP_DEBUG=false
-APP_URL=https://api.example.com
+APP_URL=https://api.quottos.com
 
 APP_LOCALE=en
 APP_FALLBACK_LOCALE=en
@@ -412,7 +426,7 @@ DB_DATABASE=/var/lib/quottos/database.sqlite
 DB_FOREIGN_KEYS=true
 # WAL, a 5-second busy timeout and NORMAL sync are config/database.php's defaults (C1).
 
-# Only the API docs page uses a session.
+# No route starts a session (the API uses tokens, and the docs page has no session either). These are safe defaults.
 SESSION_DRIVER=file
 SESSION_LIFETIME=120
 SESSION_ENCRYPT=false
@@ -420,6 +434,8 @@ SESSION_PATH=/
 SESSION_DOMAIN=null
 SESSION_SECURE_COOKIE=true
 
+# * lets any website call the API from a browser, which is safe with bearer tokens. Once the frontend is live, list its
+# addresses instead, e.g. https://quottos.com,https://www.quottos.com (E4).
 CORS_ALLOWED_ORIGINS=*
 
 # Empty when nginx on the server answers clients itself. Behind Cloudflare or a load balancer, their IPs or ranges (S3).
@@ -440,12 +456,13 @@ REDIS_PASSWORD=null
 REDIS_PORT=6379
 
 MAIL_MAILER=smtp
+# null with port 587 upgrades the connection with STARTTLS. For port 465, set MAIL_SCHEME=smtps.
 MAIL_SCHEME=null
 MAIL_HOST=smtp.your-provider.example
 MAIL_PORT=587
 MAIL_USERNAME=your-smtp-username
 MAIL_PASSWORD=your-smtp-password
-MAIL_FROM_ADDRESS="no-reply@example.com"
+MAIL_FROM_ADDRESS="no-reply@quottos.com"
 MAIL_FROM_NAME="${APP_NAME}"
 
 # Access tokens never expire (I1). The prefix only marks new tokens (E2).
@@ -472,9 +489,9 @@ sudo -iu quottos
 git clone https://github.com/diogoagc/quottos.git /var/www/quottos
 cd /var/www/quottos
 
-cp .env.example .env
+touch .env
 chmod 600 .env
-nano .env                       # paste the production values from 2.5
+nano .env                       # paste the whole template from 2.5, with your SMTP values
 
 composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 
@@ -487,7 +504,8 @@ php artisan migrate --force        # never --seed (C6)
 php artisan optimize               # caches config, routes, events and views
 php artisan scramble:cache         # caches the OpenAPI document for /docs/api
 
-php artisan about --only=environment   # check: production, debug OFF, URL https://api.example.com
+php artisan about --only=environment   # check: production, debug OFF, URL https://api.quottos.com
+php artisan schedule:list              # the three prune commands, daily
 exit
 
 sudo systemctl reload php8.5-fpm
@@ -503,7 +521,7 @@ If the repository is private, clone over SSH with a read-only deploy key instead
 server {
     listen 80;
     listen [::]:80;
-    server_name api.example.com;
+    server_name api.quottos.com;
     root /var/www/quottos/public;
 }
 ```
@@ -512,7 +530,7 @@ server {
 sudo ln -s /etc/nginx/sites-available/quottos /etc/nginx/sites-enabled/quottos
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot certonly --nginx -d api.example.com --deploy-hook "systemctl reload nginx"
+sudo certbot certonly --nginx -d api.quottos.com --deploy-hook "systemctl reload nginx"
 ```
 
 Certbot installs a timer that renews the certificate. Check renewal with `sudo certbot renew --dry-run`.
@@ -535,18 +553,18 @@ server {
 server {
     listen 80;
     listen [::]:80;
-    server_name api.example.com;
-    return 301 https://api.example.com$request_uri;
+    server_name api.quottos.com;
+    return 301 https://api.quottos.com$request_uri;
 }
 
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
-    server_name api.example.com;
+    # Ubuntu 24.04 ships nginx 1.24, which takes `http2` on the listen line. From nginx 1.25.1, `http2 on;` replaces it.
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name api.quottos.com;
 
-    ssl_certificate /etc/letsencrypt/live/api.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/api.example.com/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/api.quottos.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.quottos.com/privkey.pem;
 
     root /var/www/quottos/public;
     index index.php;
@@ -601,7 +619,7 @@ Registering needs working email, which you need anyway.
 1. Register with your own email:
 
    ```bash
-   curl -X POST https://api.example.com/v1/auth/register \
+   curl -X POST https://api.quottos.com/v1/auth/register \
      -H "Accept: application/vnd.api+json" -H "Content-Type: application/json" \
      -d '{"name": "Your Name", "email": "you@example.com", "password": "<strong password>", "password_confirmation": "<strong password>"}'
    ```
@@ -610,7 +628,7 @@ Registering needs working email, which you need anyway.
 2. Open the verification email and `POST` to its link with the token:
 
    ```bash
-   curl -X POST "<the link from the email>" -H "Accept: application/vnd.api+json" -H "Authorization: Bearer <token>"
+   curl -X POST "<the link from the email, in quotes>" -H "Accept: application/vnd.api+json" -H "Authorization: Bearer <token>"
    ```
 
 3. Make the account an admin:
@@ -717,26 +735,26 @@ If a step fails, the script stops with the API still in maintenance mode. That's
 ### 2.12 Smoke tests after every deployment
 
 ```bash
-# The root answers JSON:API, and its links use https://api.example.com.
-curl -si https://api.example.com/ | head -20
+# The root answers JSON:API, and its links use https://api.quottos.com.
+curl -si https://api.quottos.com/ | head -20
 
 # The health check answers 200.
-curl -si https://api.example.com/up | head -1
+curl -si https://api.quottos.com/up | head -1
 
 # A published quote, or a 404 until an admin publishes one.
-curl -si https://api.example.com/v1/quotes/random -H "Accept: application/vnd.api+json"
+curl -si https://api.quottos.com/v1/quotes/random -H "Accept: application/vnd.api+json"
 
 # An unknown route answers a JSON:API 404, without a "meta" trace (APP_DEBUG is off).
-curl -s https://api.example.com/v1/nope
+curl -s https://api.quottos.com/v1/nope
 
 # The security headers are there, HSTS included.
-curl -sI https://api.example.com/v1/quotes/random | grep -i -E 'strict-transport|content-security|x-content-type|x-frame'
+curl -sI https://api.quottos.com/v1/quotes/random | grep -i -E 'strict-transport|content-security|x-content-type|x-frame'
 
 # Another Host gets no answer, a 421 or a 400: never a 200 with evil.example in the links (S2).
-curl -si https://api.example.com/ -H "Host: evil.example" | head -5
+curl -si https://api.quottos.com/ -H "Host: evil.example" | head -5
 
 # The docs load.
-curl -s -o /dev/null -w "%{http_code}\n" https://api.example.com/docs/api
+curl -s -o /dev/null -w "%{http_code}\n" https://api.quottos.com/docs/api
 ```
 
 After the first deployment, also run the whole flow by hand once: register with a real mailbox, receive and use the verification link, log in, create an author, a category and a quote, approve the three as an admin, and get the quote from `/v1/quotes/random`.
@@ -745,7 +763,7 @@ After the first deployment, also run the whole flow by hand once: register with 
 
 | What | How |
 | --- | --- |
-| Uptime | An external monitor on `https://api.example.com/up` (it checks the database too, [I12](#i12)) and on `/v1/quotes/random`, every minute |
+| Uptime | An external monitor on `https://api.quottos.com/up` (it checks the database too, [I12](#i12)) and on `/v1/quotes/random`, every minute |
 | Errors | Slack alerts or an error tracker ([I6](#i6)) |
 | Certificate | Certbot renews it. Most uptime monitors also warn before a certificate expires. |
 | Backups | Check that the bucket gets a new file every night, or have the backup cron ping a heartbeat monitor |
@@ -759,7 +777,7 @@ Forge automates most of 2.4 to 2.11. The details of its interface change, so che
 | Step | In Forge |
 | --- | --- |
 | Server (2.4) | Create a server with Ubuntu 24.04 and PHP 8.5. No database server is needed for SQLite. Redis comes with Forge's app servers. |
-| Site | Add `api.example.com` as a Laravel site with the web directory `/public`, and connect the GitHub repository on the `main` branch |
+| Site | Add `api.quottos.com` as a Laravel site with the web directory `/public`, and connect the GitHub repository on the `main` branch |
 | `.env` (2.5) | Paste it in the site's environment editor, with `DB_DATABASE=/home/forge/quottos-data/database.sqlite`, a directory you create outside the site |
 | HTTPS (2.7) | Request a Let's Encrypt certificate on the site |
 | Unknown hosts (S2) | Check that unknown hosts get no answer, with the `Host: evil.example` smoke test in 2.12 |
