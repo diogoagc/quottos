@@ -338,10 +338,12 @@ Rate limits cap how fast the API can be called. Going over one answers `429`, wi
 | 60 a minute | Every endpoint, the random quote included | User, or IP address for guests |
 | 30 a minute | Every request that creates, changes or deletes something with a token (`POST`, `PUT`, `PATCH`, `DELETE`). Reads don't count. | User |
 | 5 a minute | Logging in | Email and IP address |
-| 5 a minute | Registering | IP address |
+| 20 a minute | Logging in, whatever the email, so one IP can't try a few passwords on every account | IP address |
+| 50 an hour | Logging in, whatever the IP, so guesses spread over many IPs still stop. It's loose, so nobody can easily lock an account's owner out | Email |
+| 5 a minute, and 20 an hour | Registering, which emails a verification link to any address | IP address |
 | 5 a minute, shared | Asking for a password reset token and using it | IP address |
 | 5 a minute, shared | Changing the password and deleting the account (they check the password) | User |
-| 6 a minute, shared | Verifying the email and asking for a new link (they check a signature or send an email) | User |
+| 6 a minute, and 10 an hour, shared | Verifying the email and asking for a new link (they check a signature or send an email). The hourly cap stops an account registered with someone else's email from flooding their inbox | User |
 
 A request counts against the general limit and against every stricter one that applies to it.
 

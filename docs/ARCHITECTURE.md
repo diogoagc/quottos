@@ -1018,7 +1018,9 @@ final class PostPolicy
 | --- | --- | --- |
 | `api` | Every API route (`$middleware->throttleApi()`) | 60 a minute per user, or per IP for guests |
 | `writes` | Every route behind `auth:sanctum` | 30 a minute per user, for `POST`, `PUT`, `PATCH` and `DELETE` only |
-| Stricter buckets | Endpoints that guess passwords, send emails or check signatures | 5 or 6 a minute, per IP, email + IP or user |
+| Stricter buckets | Endpoints that guess passwords, send emails or check signatures | 5 or 6 a minute, per IP, email + IP or user. `login`, `register` and `verification` add more limits (see below) |
+
+A limiter can return several `Limit`s, and a request is refused as soon as one is reached. `login` counts per email + IP, per IP (so one IP can't spray a few passwords over every account) and per email (so guesses spread over many IPs stop too). `register` and `verification`, which send emails, add an hourly cap to their per-minute one. Each `Limit` in the array gets its own key prefix (`ip:`, `email:`, `hour:`, …): limits of one limiter with the same key would share one counter.
 
 **Why.** Names document intent, let several routes share one bucket, and can be tested. The `writes` limiter lets safe methods through, so it can be applied to whole route groups, and a new write endpoint is limited without anyone thinking about it.
 
@@ -1043,6 +1045,8 @@ final class PostPolicy
 **Why.** Global middleware runs for unknown routes and errors too, which route middleware wouldn't.
 
 **Disadvantages.** These headers usually belong to the web server too. Setting them in the application makes them work everywhere the app runs, at the cost of being set twice in some setups.
+
+The responses that carry an access token (logging in and registering) also get `Cache-Control: no-store`, from `UserResource::withResponse()`, so no browser or proxy keeps a copy of the token. Only those responses get it: the others hold nothing secret, and the header is set where the token is added.
 
 ### 9.3 URLs built from APP_URL, and trusted hosts
 
