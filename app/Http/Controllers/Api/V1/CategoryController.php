@@ -22,7 +22,7 @@ final class CategoryController extends Controller
     /**
      * List categories.
      *
-     * A user gets their own categories, and an admin gets every user's.
+     * A user gets their own categories, and an admin gets every user's. Use `filter[creator]` to narrow the visible list by owner.
      */
     public function index(IndexCategoryRequest $request): AnonymousResourceCollection
     {

@@ -183,7 +183,7 @@
 
 - [x] <a id="i8"></a>**I8. Clean up accounts that never verify.** Done: `app:prune-unverified-users`, scheduled daily, force deletes the accounts that never verified their email after `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` days (7 by default, `null` never). Admins are never pruned. Since emails can't be changed, an account that verified once stays verified. Registering with someone else's email holds that email for at most those 7 days, or until its real owner resets the password, which revokes every token of the account.
 
-- [ ] <a id="i9"></a>**I9. Decide how long to keep deleted accounts.** Deleting an account soft deletes it, so its name, email and password hash stay forever. That's on purpose: it allows the `RestoreUser` action and keeps the email taken. An unverified account that an admin deletes is soft deleted too, so `app:prune-unverified-users`, which skips deleted accounts, never frees its email. If you have users in the EU, GDPR's right to erasure and storage limitation apply. Decide on a period after which deleted accounts are anonymized or deleted, and publish a privacy policy and terms of use, since users submit content. This is not legal advice: decide it with whoever is responsible for the service.
+- [x] <a id="i9"></a>**I9. Keep soft-deleted accounts indefinitely.** The account and its soft-deleted content remain available for restoration, and its email stays reserved. The scheduled cleanup of abandoned registrations only applies to active, unverified non-admin accounts.
 
 - [ ] <a id="i10"></a>**I10. Rotate the logs.** `LOG_STACK=single` writes one `laravel.log` that grows forever. Use `LOG_STACK=daily` with `LOG_DAILY_DAYS=14`, and `LOG_LEVEL=warning` (or `error`).
 

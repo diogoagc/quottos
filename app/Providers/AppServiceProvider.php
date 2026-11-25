@@ -94,6 +94,26 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function documentOperation(Operation $operation, RouteInfo $routeInfo): void
     {
+        if (in_array($routeInfo->route->getName(), ['auth.login', 'auth.register'], true)) {
+            foreach ($operation->responses ?? [] as $response) {
+                if (! $response instanceof Response || ! in_array((int) $response->code, [200, 201], true)) {
+                    continue;
+                }
+
+                foreach (array_keys($response->content) as $mediaType) {
+                    $schema = $response->getContent($mediaType);
+
+                    if ($schema instanceof Schema && $schema->type instanceof ObjectType) {
+                        $schema->type->addProperty('meta', (new ObjectType)
+                            ->addProperty('token', new StringType)
+                            ->addProperty('token_type', (new StringType)->enum(['Bearer']))
+                            ->setRequired(['token', 'token_type']))
+                            ->addRequired(['meta']);
+                    }
+                }
+            }
+        }
+
         if (in_array('verified', $routeInfo->route->gatherMiddleware(), true)) {
             $isForbidden = fn (mixed $response): bool => match (true) {
                 $response instanceof Response => (int) $response->code === 403,

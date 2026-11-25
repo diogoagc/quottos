@@ -89,9 +89,11 @@ describe('errors', function () {
             $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
         }
 
-        $response = $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
+        $response = $this->withHeader('Origin', 'https://app.test')
+            ->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
 
         $response->assertTooManyRequests()
+            ->assertHeader('Access-Control-Expose-Headers', 'Retry-After')
             ->assertHeader('Retry-After', 60)
             ->assertExactJson(['errors' => [
                 ['status' => '429', 'title' => 'Too Many Requests', 'detail' => 'Too Many Attempts.'],

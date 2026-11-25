@@ -23,7 +23,7 @@ final class CategoryService
      * Paginate categories using the request's `filter`, `sort` and `include` query parameters.
      *
      * - Scope: categories are private, so users list only their own, while admins list everyone's.
-     * - Filters: `name` (partial match, commas included), `mine` (0/1, the user's categories) and `status` (moderation status).
+     * - Filters: `name` (partial match, commas included), `creator` (user ID), `mine` (0/1, the user's categories) and `status` (moderation status).
      * - Sorts: `created_at` and `name`. Newest first by default.
      * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one category at a time.
      *
@@ -39,6 +39,7 @@ final class CategoryService
         return QueryBuilder::for($categories)
             ->allowedFilters(
                 AllowedFilter::partial('name')->delimiter(''),
+                AllowedFilter::exact('creator', 'created_by'),
                 AllowedFilter::callback('mine', function (Builder $query, mixed $value) use ($user): Builder {
                     /** @var Builder<Category> $query */
                     return $query->when(
