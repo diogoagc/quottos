@@ -82,6 +82,9 @@ A website answers **pages for people** to read. An API answers **data for progra
 
 **Quottos** is a real REST API that puts all of the above into practice. It serves quotes, and it's built with [Laravel 13](https://laravel.com/) and PHP 8.5 to be **read and learned from**: a clean, fully tested and documented codebase you can study, or use as the starting point of your own API.
 
+> [!NOTE]
+> **Quottos isn't in production yet.** It's still being built and isn't deployed anywhere, so there's no public API to call and the live documentation link below doesn't answer yet. To try it today, [install it locally](#installation).
+
 What it does:
 
 - **Random quotes for everyone**: one request, no account needed.
