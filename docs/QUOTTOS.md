@@ -159,7 +159,7 @@ An account that hasn't verified its email address **7 days** after it was create
 - the account and all of its quotes, authors and categories disappear from the API at once;
 - the email address stays taken: nobody can register with it again, and the deleted account can't log in.
 
-The account and its content are kept in the database as **deleted** (soft deleted), with the same deletion date. That makes it possible for a developer to restore an account with exactly the content deleted with it (the `RestoreUser` action; there is no endpoint for it). Quotes, authors and categories the user had deleted themselves are gone for good and don't come back.
+The account and its content are kept indefinitely in the database as **deleted** (soft deleted), with the same deletion date. That makes it possible for a developer to restore an account with exactly the content deleted with it (the `RestoreUser` action; there is no endpoint for it). Quotes, authors and categories the user had deleted themselves are gone for good and don't come back.
 
 The **last admin** can't delete their account: there must always be at least one admin.
 
@@ -308,7 +308,7 @@ GET /v1/quotes?filter[status]=approved&sort=-created_at&include=author,categorie
 | Endpoint | Filters | Sorts | Includes |
 | --- | --- | --- | --- |
 | `GET /quotes` | `author`, `category`, `creator` (ids), `search` (text in the quote, ignoring case), `mine`, `status` | `created_at`, `content` | `author`, `categories`, `creator` |
-| `GET /authors`, `GET /categories` | `name` (partial match), `mine`, `status` | `created_at`, `name` | `quotes`, `creator` |
+| `GET /authors`, `GET /categories` | `name` (partial match), `creator` (user ID), `mine`, `status` | `created_at`, `name` | `quotes`, `creator` |
 | `GET /users` | `name`, `email` (partial match), `admin` | `created_at`, `name`, `email` | |
 
 A filter, sort or include a list doesn't allow answers `400`. Lists come with `links` (`first`, `last`, `prev`, `next`), which keep the parameters sent, and `meta` (`current_page`, `last_page`, `per_page`, `total`, …).
@@ -331,17 +331,19 @@ An account can own at most **1000 quotes, authors and categories in total**, for
 
 ### Rate limits
 
-Rate limits cap how fast the API can be called. Going over one answers `429`, with a `Retry-After` header saying how many seconds to wait.
+Rate limits cap how fast the API can be called. Going over one answers `429`, with a `Retry-After` header saying how many seconds to wait. Browser clients on allowed origins can read this header.
 
 | Limit | Applies to | Counted per |
 | --- | --- | --- |
 | 60 a minute | Every endpoint, the random quote included | User, or IP address for guests |
 | 30 a minute | Every request that creates, changes or deletes something with a token (`POST`, `PUT`, `PATCH`, `DELETE`). Reads don't count. | User |
 | 5 a minute | Logging in | Email and IP address |
-| 5 a minute | Registering | IP address |
+| 20 a minute | Logging in, whatever the email, so one IP can't try a few passwords on every account | IP address |
+| 50 an hour | Logging in, whatever the IP, so guesses spread over many IPs still stop. It's loose, so nobody can easily lock an account's owner out | Email |
+| 5 a minute, and 20 an hour | Registering, which emails a verification link to any address | IP address |
 | 5 a minute, shared | Asking for a password reset token and using it | IP address |
 | 5 a minute, shared | Changing the password and deleting the account (they check the password) | User |
-| 6 a minute, shared | Verifying the email and asking for a new link (they check a signature or send an email) | User |
+| 6 a minute, and 10 an hour, shared | Verifying the email and asking for a new link (they check a signature or send an email). The hourly cap stops an account registered with someone else's email from flooding their inbox | User |
 
 A request counts against the general limit and against every stricter one that applies to it.
 

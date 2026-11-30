@@ -22,7 +22,7 @@ final class AuthorController extends Controller
     /**
      * List authors.
      *
-     * A user gets their own authors, and an admin gets every user's.
+     * A user gets their own authors, and an admin gets every user's. Use `filter[creator]` to narrow the visible list by owner.
      */
     public function index(IndexAuthorRequest $request): AnonymousResourceCollection
     {

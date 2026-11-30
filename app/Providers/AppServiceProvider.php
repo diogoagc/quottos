@@ -94,6 +94,26 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function documentOperation(Operation $operation, RouteInfo $routeInfo): void
     {
+        if (in_array($routeInfo->route->getName(), ['auth.login', 'auth.register'], true)) {
+            foreach ($operation->responses ?? [] as $response) {
+                if (! $response instanceof Response || ! in_array((int) $response->code, [200, 201], true)) {
+                    continue;
+                }
+
+                foreach (array_keys($response->content) as $mediaType) {
+                    $schema = $response->getContent($mediaType);
+
+                    if ($schema instanceof Schema && $schema->type instanceof ObjectType) {
+                        $schema->type->addProperty('meta', (new ObjectType)
+                            ->addProperty('token', new StringType)
+                            ->addProperty('token_type', (new StringType)->enum(['Bearer']))
+                            ->setRequired(['token', 'token_type']))
+                            ->addRequired(['meta']);
+                    }
+                }
+            }
+        }
+
         if (in_array('verified', $routeInfo->route->gatherMiddleware(), true)) {
             $isForbidden = fn (mixed $response): bool => match (true) {
                 $response instanceof Response => (int) $response->code === 403,
@@ -247,11 +267,33 @@ class AppServiceProvider extends ServiceProvider
             ? Limit::none()
             : Limit::perMinute(30)->by($request->user()?->id ?: $request->ip()));
 
-        RateLimiter::for('login', fn (Request $request): Limit => Limit::perMinute(5)
-            ->by(Str::transliterate(Str::lower($request->string('email')).'|'.$request->ip())));
+        /**
+         * Login has three buckets, each with its own key prefix so they never share a counter:
+         *
+         * - 5 a minute for one email from one IP: the password guesses on one account.
+         * - 20 a minute for one IP, whatever the email: otherwise an IP could try a few passwords on every account
+         *   (password spraying), and make the server hash a password with Argon2id for each attempt.
+         * - 50 an hour for one email, whatever the IP: guesses spread over many IPs. It is loose on purpose, so
+         *   someone who knows an email can't easily lock its owner out.
+         */
+        RateLimiter::for('login', function (Request $request): array {
+            $email = Str::transliterate(Str::lower($request->string('email')));
 
-        RateLimiter::for('register', fn (Request $request): Limit => Limit::perMinute(5)
-            ->by($request->ip()));
+            return [
+                Limit::perMinute(5)->by('email-ip:'.$email.'|'.$request->ip()),
+                Limit::perMinute(20)->by('ip:'.$request->ip()),
+                Limit::perHour(50)->by('email:'.$email),
+            ];
+        });
+
+        /**
+         * Registering emails a verification link to any address, so an IP also gets an hourly cap: otherwise it could
+         * send one email every 12 seconds, all day, from the app's domain.
+         */
+        RateLimiter::for('register', fn (Request $request): array => [
+            Limit::perMinute(5)->by('minute:'.$request->ip()),
+            Limit::perHour(20)->by('hour:'.$request->ip()),
+        ]);
 
         /**
          * Endpoints that check the current password would otherwise let a stolen token guess it at the API rate.
@@ -269,10 +311,17 @@ class AppServiceProvider extends ServiceProvider
 
         /**
          * Asking for a verification link sends an email, and using one checks a signature. They share one bucket per
-         * user, as Laravel's own verification routes do.
+         * user, as Laravel's own verification routes do, with an hourly cap on top: an account registered with
+         * someone else's email could otherwise send them a link every 10 seconds, all day.
          */
-        RateLimiter::for('verification', fn (Request $request): Limit => Limit::perMinute(6)
-            ->by($request->user()?->id ?: $request->ip()));
+        RateLimiter::for('verification', function (Request $request): array {
+            $key = $request->user()?->id ?: $request->ip();
+
+            return [
+                Limit::perMinute(6)->by('minute:'.$key),
+                Limit::perHour(10)->by('hour:'.$key),
+            ];
+        });
     }
 
     /**

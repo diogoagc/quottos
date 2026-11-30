@@ -43,4 +43,19 @@ describe('store', function () {
         $response->assertTooManyRequests();
         Notification::assertCount(6);
     });
+
+    it('returns 429 after 10 requests in an hour', function () {
+        Notification::fake();
+        actingAsUnverifiedUser();
+
+        for ($attempt = 1; $attempt <= 10; $attempt++) {
+            $this->postJson(route('auth.verification.send'));
+            $this->travel(11)->seconds();
+        }
+
+        $response = $this->postJson(route('auth.verification.send'));
+
+        $response->assertTooManyRequests();
+        Notification::assertCount(10);
+    });
 });

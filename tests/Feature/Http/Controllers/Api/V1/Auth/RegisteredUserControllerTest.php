@@ -18,7 +18,8 @@ it('creates a user and returns it with a bearer token', function () {
 
     $response->assertCreated()
         ->assertJsonPath('data.attributes.email', 'jane@example.com')
-        ->assertJsonPath('meta.token_type', 'Bearer');
+        ->assertJsonPath('meta.token_type', 'Bearer')
+        ->assertHeader('Cache-Control', 'no-store, private');
     expect($response->json('meta.token'))->toBeString()->not->toBeEmpty();
     $this->assertDatabaseHas('users', ['name' => 'Jane Doe', 'email' => 'jane@example.com']);
 });
@@ -136,6 +137,17 @@ it('returns 422 when the password confirmation does not match', function () {
 it('returns 429 after 5 attempts in a minute', function () {
     for ($attempt = 1; $attempt <= 5; $attempt++) {
         $this->postJson(route('auth.register'), []);
+    }
+
+    $response = $this->postJson(route('auth.register'), []);
+
+    $response->assertTooManyRequests();
+});
+
+it('returns 429 after 20 attempts in an hour', function () {
+    for ($attempt = 1; $attempt <= 20; $attempt++) {
+        $this->postJson(route('auth.register'), []);
+        $this->travel(13)->seconds();
     }
 
     $response = $this->postJson(route('auth.register'), []);

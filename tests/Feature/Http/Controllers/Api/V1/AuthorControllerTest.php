@@ -90,6 +90,16 @@ describe('index', function () {
         $response->assertOk()->assertJsonPath('data.*.id', [(string) ${$status}->id]);
     })->with(['pending', 'approved', 'rejected']);
 
+    it('filters visible authors by creator', function (bool $admin) {
+        $admin ? actingAsAdmin() : actingAsUser();
+        $record = Author::factory()->create();
+        Author::factory()->create();
+
+        $response = $this->getJson(route('authors.index', ['filter' => ['creator' => $record->created_by]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', $admin ? [(string) $record->id] : []);
+    })->with([true, false]);
+
     it('sorts authors by newest first by default', function () {
         $user = actingAsUser();
         $newer = Author::factory()->for($user, 'creator')->create(['created_at' => now()]);

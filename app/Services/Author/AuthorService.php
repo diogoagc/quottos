@@ -23,7 +23,7 @@ final class AuthorService
      * Paginate authors using the request's `filter`, `sort` and `include` query parameters.
      *
      * - Scope: authors are private, so users list only their own, while admins list everyone's.
-     * - Filters: `name` (partial match, commas included), `mine` (0/1, the user's authors) and `status` (moderation status).
+     * - Filters: `name` (partial match, commas included), `creator` (user ID), `mine` (0/1, the user's authors) and `status` (moderation status).
      * - Sorts: `created_at` and `name`. Newest first by default.
      * - Includes: `quotes` and `creator`. They are eager loaded, so the resource never loads them one author at a time.
      *
@@ -39,6 +39,7 @@ final class AuthorService
         return QueryBuilder::for($authors)
             ->allowedFilters(
                 AllowedFilter::partial('name')->delimiter(''),
+                AllowedFilter::exact('creator', 'created_by'),
                 AllowedFilter::callback('mine', function (Builder $query, mixed $value) use ($user): Builder {
                     /** @var Builder<Author> $query */
                     return $query->when(

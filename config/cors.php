@@ -35,7 +35,8 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    // Let cross-origin clients read the waiting time on a rate-limited response.
+    'exposed_headers' => ['Retry-After'],
 
     /*
      * Changed from Laravel's default (0): browsers remember the answer to a preflight request for an hour, instead of

@@ -374,13 +374,14 @@ Named limiters only, defined in `configureRateLimiting()` and applied with `thro
 | --- | --- | --- |
 | `api` | 60 a minute (applied to every API route by `throttleApi()`) | user id, or IP |
 | `writes` | none for safe methods, else 30 a minute (on every route behind `auth:sanctum`) | user id, or IP |
-| `login` | 5 a minute | `Str::transliterate(Str::lower(email).'|'.ip)` |
-| `register` | 5 a minute | IP |
+| `login` | 5 a minute, 20 a minute, 50 an hour | `'email-ip:'.email.'|'.ip`, `'ip:'.ip`, `'email:'.email` (email through `Str::transliterate(Str::lower())`) |
+| `register` | 5 a minute, 20 an hour | `'minute:'.ip`, `'hour:'.ip` |
 | `password-reset` | 5 a minute | IP |
 | `current-password` | 5 a minute | user id, or IP |
-| `verification` | 6 a minute | user id, or IP |
+| `verification` | 6 a minute, 10 an hour | `'minute:'` and `'hour:'` + user id, or IP |
 
-A 429 keeps its `Retry-After` header.
+A limiter with several limits returns an array of `Limit`s, each with its own key prefix, since limits of one
+limiter with the same key share a counter. A 429 keeps its `Retry-After` header.
 
 # Step 8: Your resource
 

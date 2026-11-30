@@ -11,7 +11,8 @@ describe('store', function () {
         $response->assertOk()
             ->assertJsonPath('data.id', (string) $user->id)
             ->assertJsonPath('data.attributes.email', 'jane@example.com')
-            ->assertJsonPath('meta.token_type', 'Bearer');
+            ->assertJsonPath('meta.token_type', 'Bearer')
+            ->assertHeader('Cache-Control', 'no-store, private');
         expect($user->tokens()->count())->toBe(1);
     });
 
@@ -59,6 +60,30 @@ describe('store', function () {
         }
 
         $response = $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
+
+        $response->assertTooManyRequests();
+    });
+
+    it('returns 429 after 20 attempts in a minute from the same IP, whatever the email', function () {
+        for ($attempt = 1; $attempt <= 20; $attempt++) {
+            $this->postJson(route('auth.login'), ['email' => "user{$attempt}@example.com", 'password' => 'wrong']);
+        }
+
+        $response = $this->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
+
+        $response->assertTooManyRequests();
+    });
+
+    it('returns 429 after 50 attempts in an hour for the same email, whatever the IP', function () {
+        for ($ip = 1; $ip <= 10; $ip++) {
+            for ($attempt = 1; $attempt <= 5; $attempt++) {
+                $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$ip}"])
+                    ->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
+            }
+        }
+
+        $response = $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])
+            ->postJson(route('auth.login'), ['email' => 'jane@example.com', 'password' => 'wrong']);
 
         $response->assertTooManyRequests();
     });

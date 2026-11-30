@@ -35,6 +35,8 @@ final class IndexAuthorRequest extends FormRequest
             'filter' => ['sometimes', 'array'],
             /** Keep the authors whose name contains this text, ignoring case. */
             'filter.name' => ['sometimes', 'string', 'max:255'],
+            /** Keep the authors belonging to this creator's UUID. */
+            'filter.creator' => ['sometimes', 'uuid'],
             /** `1` keeps only your own authors (useful for admins). Also takes `true`/`false`. */
             'filter.mine' => ['sometimes', 'in:0,1,true,false'],
             /** Keep the authors with this moderation status: `pending`, `approved` or `rejected`. */

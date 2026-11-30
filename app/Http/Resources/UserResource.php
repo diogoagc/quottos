@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\JsonApi\JsonApiResource;
 use Illuminate\Support\Carbon;
@@ -55,5 +56,18 @@ class UserResource extends JsonApiResource
                 'token_type' => 'Bearer',
             ],
         ]);
+    }
+
+    /**
+     * Keep the JSON:API content type, and tell browsers and proxies never to store a response that carries an access
+     * token, so it can't be read back from a cache.
+     */
+    public function withResponse(Request $request, JsonResponse $response): void
+    {
+        parent::withResponse($request, $response);
+
+        if (isset($this->additional['meta']['token'])) {
+            $response->header('Cache-Control', 'no-store');
+        }
     }
 }

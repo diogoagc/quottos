@@ -90,6 +90,16 @@ describe('index', function () {
         $response->assertOk()->assertJsonPath('data.*.id', [(string) ${$status}->id]);
     })->with(['pending', 'approved', 'rejected']);
 
+    it('filters visible categories by creator', function (bool $admin) {
+        $admin ? actingAsAdmin() : actingAsUser();
+        $record = Category::factory()->create();
+        Category::factory()->create();
+
+        $response = $this->getJson(route('categories.index', ['filter' => ['creator' => $record->created_by]]));
+
+        $response->assertOk()->assertJsonPath('data.*.id', $admin ? [(string) $record->id] : []);
+    })->with([true, false]);
+
     it('sorts categories by newest first by default', function () {
         $user = actingAsUser();
         $newer = Category::factory()->for($user, 'creator')->create(['created_at' => now()]);

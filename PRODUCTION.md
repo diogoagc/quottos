@@ -1,6 +1,6 @@
 # Quottos: Production Readiness
 
-> Audit of commit `a8d895c` on **2026-11-10**: Laravel 13.40, Sanctum 4.3.3, PHP 8.5, SQLite.
+> First audit of commit `a8d895c` on **2026-11-10**. Checked again on **2026-11-15** against commit `a71aac3`: Laravel 13.42, Sanctum 4.4, PHP 8.5, SQLite.
 >
 > [Part 1](#part-1-checklist) is the checklist of what to fix or improve, most urgent first. [Part 2](#part-2-production-guide) is the complete guide to putting Quottos into production, from the server to the first admin. Tick the boxes as you go.
 
@@ -31,11 +31,11 @@
 
 ## Verdict
 
-**Not ready yet, but close.** The code is in good shape and everything it was checked against passes. Two security bugs were confirmed, and both are now fixed ([S1](#s1), [S2](#s2)). The cleanups are scheduled, the logs have a retention period, and the missing indexes are added. SQLite runs in WAL mode. The production setup still needs work: the cache store, real email, backups and the scheduler's cron entry. Nothing needs a redesign.
+**The code is ready. The server isn't yet.** The second audit found no authorization bypass and no data leak. It found two rate-limit gaps, and both are now fixed: login could be sprayed over many accounts from one IP ([S4](#s4)), and an account registered with someone else's email could flood their inbox ([S5](#s5)). Responses that carry a token are no longer cacheable ([E12](#e12)). What's left is the production setup: the cache store, real email, the database's location and its backups, the scheduler's cron entry, error alerts and log rotation ([1.1](#11-blockers-fix-before-the-first-deployment), [1.2](#12-important-right-after-launch-or-before-if-you-can)). Nothing needs a redesign.
 
 | Check | Result |
 | --- | --- |
-| `php artisan test` | 736 passed (1924 assertions) |
+| `php artisan test` | 790 passed (2050 assertions), on 2026-11-15 |
 | `composer analyse` (Larastan, level 6) | No errors |
 | `composer test:lint` (Pint) | Passed |
 | `composer audit` | No security advisories |
@@ -80,19 +80,31 @@
   - `$request->isSecure()` is false, so the app never sends `Strict-Transport-Security`;
   - signed verification links fail, because they are signed for `https://…` and checked against `http://…`.
 
-  **Fix:** in `bootstrap/app.php`, add `$middleware->trustProxies(at: [/* the proxy's IPs or CIDR ranges */]);`.
+  **Fix:** done. `config/trustedproxy.php` reads `TRUSTED_PROXIES`, which Laravel's `TrustProxies` middleware uses. Leave it empty when nginx on the server answers clients itself.
+
+- [x] <a id="s4"></a>**S4. Login could be sprayed over many accounts.** Fixed.
+
+  The `login` limiter counted per email and IP only. One IP could try 5 passwords on every email it liked, held back only by the general limit of 60 a minute, and each attempt made the server hash a password with Argon2id (64 MB), unknown emails included. Nothing capped the guesses on one account spread over many IPs either.
+
+  **Fix:** `login` now has three limits: 5 a minute per email and IP, 20 a minute per IP, and 50 an hour per email. The last one is loose on purpose, so that someone who knows an email can't easily lock its owner out. `AccessTokenControllerTest` covers the two new limits.
+
+- [x] <a id="s5"></a>**S5. An inbox could be flooded from your domain.** Fixed.
+
+  Register an account with someone else's email, then ask for a new verification link 6 times a minute: about 8,600 emails a day reach that person, sent by your domain, which hurts its sending reputation. Registering could also send one email to any address every 12 seconds per IP, all day.
+
+  **Fix:** `verification` adds 10 an hour per user to its 6 a minute, and `register` adds 20 an hour per IP to its 5 a minute. `EmailVerificationNotificationControllerTest` and `RegisteredUserControllerTest` cover them.
 
 #### Configuration
 
 - [x] <a id="c1"></a>**C1. Tune SQLite for concurrent requests.** Done: `config/database.php` has the three lines below, and `tests/Feature/Config/DatabaseTest.php` checks the pragmas. `migrate:fresh --seed` ran three times in a row on a WAL database, with `PRAGMA integrity_check` answering `ok` each time.
 
-  `config/database.php` hard-codes `busy_timeout`, `journal_mode` and `synchronous` to `null`, so production runs SQLite's default rollback journal, where a writer blocks every reader. And nearly every request writes:
+  Without these settings SQLite uses its rollback journal, where a writer blocks every reader, and nearly every request writes:
   - the usage log row (`api_request_logs`);
   - Sanctum's `last_used_at` on the token, on every authenticated request;
   - the rate limiter counters, with the `database` cache store ([C2](#c2));
   - a quote serve, on each random quote.
 
-  **Fix:**
+  What `config/database.php` sets, so the production `.env` needs nothing for it:
 
   ```php
   'busy_timeout' => env('DB_BUSY_TIMEOUT', 5000),
@@ -138,9 +150,10 @@
 
 - [x] <a id="i1"></a>**I1. Access tokens never expire.** Decided: they are meant to last, and the docs now say so. The README and the API docs at `/docs/api` tell clients that there is nothing to refresh, and that a token works until it's revoked (logging out, logging out everywhere, a password change or reset, or deleting the account). `config/sanctum.php` keeps `'expiration' => null`.
 
-- [x] <a id="i2"></a>**I2. Schedule the cleanups.** Done. `routes/console.php` runs two commands every day at midnight. Both call actions in `app/Actions`, which do the database writes:
+- [x] <a id="i2"></a>**I2. Schedule the cleanups.** Done. `routes/console.php` runs three commands every day at midnight UTC (the app's time zone). Each calls an action in `app/Actions`, which does the database writes:
   - `app:prune-expired-tokens` deletes the expired password reset tokens, and any access token that was given an expiry. Tokens without one, which today is all of them, are always kept.
   - `app:prune-logs` deletes the logs past their retention ([I3](#i3)).
+  - `app:prune-unverified-users` deletes the accounts that never verified their email ([I8](#i8)).
 
   On the server, the cron entry that runs the scheduler is still needed ([2.9](#29-scheduler)).
 
@@ -154,56 +167,60 @@
   | The content quota count, on every create | `SCAN quotes` | `SEARCH quotes USING INDEX quotes_created_by_index` |
   | "This author still has quotes", before deleting | `SCAN quotes` | `SEARCH quotes USING COVERING INDEX quotes_author_id_index` |
 
-  `quote_serves.quote_id` is indexed too, because deleting a quote sets the `quote_id` of its serves to null. The `user_id` and `actor_id` columns of the logs are left out: users are only soft deleted, and nothing reads the logs by user yet.
+  `quote_serves.quote_id` is indexed too, because deleting a quote sets the `quote_id` of its serves to null. The `user_id` and `actor_id` columns of the logs are left out, since nothing reads the logs by user yet. See [I15](#i15) for the one case where that may start to cost.
 
   The random quote still sorts every published quote by `RANDOM()`. That's fine for thousands of quotes. Far beyond that, pick a random offset from a count instead.
 
 - [x] <a id="i5"></a>**I5. Decide what happens when the mailer fails.** Done without a queue: registering and `POST /auth/forgot-password` now report a failing mailer and answer as usual, so nothing answers `500` after the account was saved. The SMTP round trip still makes forgot-password slower for emails that have an account. Emails are sent during the request: the README chose that, so no queue worker is needed. The consequences:
-  - When SMTP fails, `POST /auth/register` answers `500` after the account was created. The client never gets the token, and the email is now taken. The user can recover by logging in and asking for a new link, but most won't know to.
-  - `POST /auth/forgot-password` answers `500` only for emails that have an account. Even when mail works, it's slower for them, because of the SMTP round trip. That undoes the "same response whether or not the email has an account" promise in `AuthService`. The impact is low, because registering already tells whether an email is taken.
+  - When SMTP fails, `POST /auth/register` still answers `201` with the token, and the failure is reported. The user asks for a new link once mail works again.
+  - `POST /auth/forgot-password` still answers `204`, but takes longer for emails that have an account. The impact is low, because registering already tells whether an email is taken.
 
-  **Fix:** send queued versions of the two notifications (override `sendEmailVerificationNotification()` and `sendPasswordResetNotification()` on `User`), and run a queue worker under systemd or Supervisor. Or accept the trade-off, and pick a reliable mail provider and monitor it.
+  If those trade-offs ever matter, send queued versions of the two notifications (override `sendEmailVerificationNotification()` and `sendPasswordResetNotification()` on `User`) and run a queue worker under systemd or Supervisor. Until then, pick a reliable mail provider and get told about errors ([I6](#i6)).
 
 - [ ] <a id="i6"></a>**I6. Get told about errors.** Today errors only land in `storage/logs`. Without a new dependency, set `LOG_STACK=daily,slack` and `LOG_SLACK_WEBHOOK_URL`. The `slack` channel shares `LOG_LEVEL`, so `LOG_LEVEL=error` sends every error to both. With approval for a new dependency, an error tracker such as Sentry, Flare or Laravel Nightwatch does better. Also add an external uptime monitor ([2.13](#213-monitoring)).
 
 - [x] <a id="i7"></a>**I7. The strict password rules only apply in `production`.** Decided: kept as is. `configurePasswordDefaults()` applies the strict rule (12 characters, mixed case, numbers, symbols; the leaked-password check was removed, since it calls an external service) when `APP_ENV` is exactly `production`, and `Password::min(2)` everywhere else. So spell `APP_ENV=production` exactly on the production server ([C3](#c3)), and remember that any other environment, such as a staging server, accepts 2-character passwords.
 
-- [x] <a id="i8"></a>**I8. Clean up accounts that never verify.** Done: `app:prune-unverified-users`, scheduled daily, force deletes the accounts that never verified their email after `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` days (7 by default, `null` never). Emails can no longer be changed, so the caution below about email changes is moot. Registering with someone else's email takes that email until its real owner resets the password, and accounts that never verify stay forever. Schedule the force deletion of accounts that have stayed unverified past a deadline, such as 7 days. Be careful: changing the email also clears `email_verified_at`, so also check that the account owns no content, or keep a "verified once" date.
+- [x] <a id="i8"></a>**I8. Clean up accounts that never verify.** Done: `app:prune-unverified-users`, scheduled daily, force deletes the accounts that never verified their email after `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` days (7 by default, `null` never). Admins are never pruned. Since emails can't be changed, an account that verified once stays verified. Registering with someone else's email holds that email for at most those 7 days, or until its real owner resets the password, which revokes every token of the account.
 
-- [ ] <a id="i9"></a>**I9. Decide how long to keep deleted accounts.** Deleting an account soft deletes it, so its name, email and password hash stay forever. That's on purpose: it allows `UserService::restore()` and keeps the email taken. If you have users in the EU, GDPR's right to erasure and storage limitation apply. Decide on a period after which deleted accounts are anonymized or deleted, and publish a privacy policy and terms of use, since users submit content. This is not legal advice: decide it with whoever is responsible for the service.
+- [x] <a id="i9"></a>**I9. Keep soft-deleted accounts indefinitely.** The account and its soft-deleted content remain available for restoration, and its email stays reserved. The scheduled cleanup of abandoned registrations only applies to active, unverified non-admin accounts.
 
 - [ ] <a id="i10"></a>**I10. Rotate the logs.** `LOG_STACK=single` writes one `laravel.log` that grows forever. Use `LOG_STACK=daily` with `LOG_DAILY_DAYS=14`, and `LOG_LEVEL=warning` (or `error`).
 
 - [ ] <a id="i11"></a>**I11. Rate limit floods at the edge.** `LogApiRequests` writes a row in `terminate()` for every `/v1` request, including the ones the rate limiter refuses with `429`, so a flood still costs one SQLite write per request. Add a per-IP limit in nginx, set well above the app's own limits so it only stops floods ([2.7](#27-nginx-and-https)), or put a CDN or WAF in front ([S3](#s3)).
 
-- [x] <a id="i12"></a>**I12. Make `/up` check the database.** Done: `configureHealthCheck()` listens to `DiagnosingHealth`. `/up` answers `200` as long as PHP runs, even when the SQLite file can't be read. Listen to `Illuminate\Foundation\Events\DiagnosingHealth` and run `DB::select('select 1')`, so the uptime monitor notices a broken database.
+- [x] <a id="i12"></a>**I12. Make `/up` check the database.** Done: `configureHealthCheck()` listens to `DiagnosingHealth` and runs `select 1`, so `/up` answers `500` when the database can't be read, and the uptime monitor notices.
 
 - [ ] <a id="i13"></a>**I13. Only deploy what CI passed.** CI tests every push but deploys nothing. Either deploy by hand once CI is green, or add a job that runs after the tests on `main` and calls the deployment hook ([2.14](#214-using-laravel-forge-instead)).
 
-- [ ] <a id="i14"></a>**I14. Update the docs after these changes.** The README covers token expiry, SQLite and retention, and the roadmap tracks B8.
+- [ ] <a id="i15"></a>**I15. Watch the daily prune of unverified accounts as the logs grow.** `app:prune-unverified-users` force deletes users. SQLite then sets `user_id` to null in `api_request_logs` and `quote_serves`, and `actor_id` in `audit_logs` and `moderation_transitions`. Those columns have no index, so SQLite scans each of those tables once for every deleted account. With a few hundred thousand log rows that's fast. With millions of rows and many unverified accounts a day, the nightly run may hold the write lock for seconds. If `database is locked` shows up in the logs around midnight, add an index on those four columns in a new migration.
+
+- [x] <a id="i14"></a>**I14. Update the docs after these changes.** Done: the README covers token expiry, SQLite and retention, and `docs/QUOTTOS.md` and `docs/ARCHITECTURE.md` describe the rate limits of [S4](#s4) and [S5](#s5).
 
 ### 1.3 Enhancements
 
-- [x] <a id="e1"></a>**E1. Make Sanctum token-only.** Done: `'guard' => []` and `'routes' => false`, so `/sanctum/csrf-cookie` is gone too. `config/sanctum.php` has `'guard' => ['web']`, so Sanctum tries the session guard before the bearer token. The API routes have no session, so it never matches, but `'guard' => []` says what the app really does.
+- [x] <a id="e1"></a>**E1. Make Sanctum token-only.** Done: `config/sanctum.php` has `'guard' => []`, so Sanctum only reads bearer tokens and never tries a session, and `'routes' => false`, so `/sanctum/csrf-cookie` is gone too.
 - [ ] <a id="e2"></a>**E2. Prefix the tokens.** `SANCTUM_TOKEN_PREFIX=quottos_` makes a leaked token easy to recognize, and easy to match with a secret-scanning pattern. Existing tokens keep working.
-- [x] <a id="e3"></a>**E3. Serve the docs without a session.** Done. `config/scramble.php` adds the `web` group to `/docs/api` and `/docs/api.json`, so every visit to the public docs starts a session and sets a cookie for nothing. Scramble's own default is `[RestrictedDocsAccess::class]` alone, and the `viewApiDocs` gate already accepts guests. Use it, then check the docs page.
-- [ ] <a id="e4"></a>**E4. Tighten CORS once the clients are known.** `max_age` is now `3600`. Listing the origins is still to do. `*` is safe with bearer tokens. When the clients are known, list them in `CORS_ALLOWED_ORIGINS`. `max_age` is `0`, so browsers send a preflight before every non-simple request. An hour (`3600`) avoids most of them.
-- [x] <a id="e5"></a>**E5. Make the login take the same time either way.** Done: `LogInUser` hashes the password when no account has the email. `AuthService::login()` skips `Hash::check()` when no account has the email, so a wrong email answers faster than a wrong password. The impact is low, since registering already tells whether an email is taken. To even it out, check against a dummy hash, or wrap the check in `Illuminate\Support\Timebox`.
-- [x] <a id="e6"></a>**E6. Mind bcrypt's 72 bytes.** Done: `config/hashing.php` is published with `argon2id` as the default driver, so `HASH_DRIVER` doesn't need setting. A local database seeded with bcrypt hashes needs `migrate:fresh --seed`. bcrypt reads only the first 72 bytes of a password and silently ignores the rest. Before launch, no password has been hashed yet, so switching to Argon2id (`HASH_DRIVER=argon2id`) costs nothing now and avoids a migration later.
-- [x] <a id="e7"></a>**E7. Lowercase the email in `app:make-admin`.** Done. Emails are stored in lowercase, but the command looks the email up as typed, so `Jane@Example.com` answers "No user found".
-- [x] <a id="e8"></a>**E8. Stop request logging in maintenance mode.** Done. `LogApiRequests::terminate()` runs for every request, the `503`s of `php artisan down` included, so the database keeps getting writes in maintenance mode. Skip the log when `app()->isDownForMaintenance()`. Until then, stop PHP-FPM during a restore ([2.10](#210-backups-and-restore)).
+- [x] <a id="e3"></a>**E3. Serve the docs without a session.** Done. `config/scramble.php` uses `[RestrictedDocsAccess::class]` alone, without the `web` group, so a visit to the public docs starts no session and sets no cookie. The `viewApiDocs` gate accepts guests.
+- [ ] <a id="e4"></a>**E4. Tighten CORS once the clients are known.** `max_age` is `3600`, so browsers send a preflight at most once an hour. `CORS_ALLOWED_ORIGINS=*` is safe with bearer tokens, but once the frontend's address is known (such as `https://quottos.com`), list it there.
+- [x] <a id="e5"></a>**E5. Make the login take the same time either way.** Done: `LogInUser` hashes the password when no account has the email, so a wrong email takes as long as a wrong password.
+- [x] <a id="e6"></a>**E6. Mind bcrypt's 72 bytes.** Done: `config/hashing.php` is published with `argon2id` as the default driver, so `HASH_DRIVER` doesn't need setting. bcrypt reads only the first 72 bytes of a password and silently ignores the rest. A local database seeded with bcrypt hashes needs `migrate:fresh --seed`.
+- [x] <a id="e7"></a>**E7. Lowercase the email in `app:make-admin`.** Done. Emails are stored in lowercase, and the command now lowercases the email it's given, so `Jane@Example.com` finds the account.
+- [x] <a id="e8"></a>**E8. Stop request logging in maintenance mode.** Done. `LogApiRequests::terminate()` writes nothing while `php artisan down` is on, so maintenance mode stops the request log's writes.
 - [x] <a id="e9"></a>**E9. Keep the seeder out of production.** Done: `configureCommands()` calls `SeedCommand::prohibit()` in production, so `db:seed` refuses to run there even with `--force`, and so does `migrate --seed`.
-- [ ] <a id="e10"></a>**E10. Take the pending updates.** `composer outdated --direct` lists `laravel/framework` 13.42.0, `laravel/sanctum` 4.4.0, `laravel/tinker` 3.1.0 and some dev tools. Dependabot will open them: merge them before launch.
+- [x] <a id="e10"></a>**E10. Take the pending updates.** Done: `laravel/framework` 13.42.0, `laravel/sanctum` 4.4.0 and `laravel/tinker` 3.1.0 are in `composer.lock`. Keep merging Dependabot's pull requests. After pulling, run `composer install`: an older `vendor/` makes `php artisan` fail in `config/scramble.php`.
 - [ ] <a id="e11"></a>**E11. Raise Larastan's level.** The roadmap plans it: level 6 now, one step at a time.
+- [x] <a id="e12"></a>**E12. Never cache a response that carries a token.** Done: logging in and registering answer with `Cache-Control: no-store`, so no browser or proxy keeps a copy of the token.
+- [ ] <a id="e13"></a>**E13. Answer 400 for an unknown `include` on show endpoints.** The lists answer `400`, while a show endpoint ignores an unknown or nested include ([S1](#s1)). It leaks nothing, but the two disagree.
 
 ### 1.4 Already production-grade
 
 You don't need to do anything about these:
 
-- Tests (736, with architecture tests), Larastan, Pint and `composer audit` all run in CI, and Dependabot keeps the Composer packages and Actions up to date.
+- Tests (790, with architecture tests), Larastan, Pint and `composer audit` all run in CI, and Dependabot keeps the Composer packages and Actions up to date.
 - Every error is a JSON:API error object, with no HTML and no redirects. Traces are only shown with `APP_DEBUG=true`, and every `404` says the same thing.
 - Security headers come on every response (`nosniff`, `no-referrer`, `DENY`, a `default-src 'none'` CSP, and HSTS over HTTPS).
-- Named rate limiters per user or IP, with strict buckets for login, register, password reset, password checks and verification.
+- Named rate limiters per user or IP, with strict buckets for login (per email + IP, per IP and per email), register, password reset, password checks and verification, and hourly caps on what sends emails.
 - Every authorization decision is a Policy, private records answer `404`, and admins pass through `before()`.
 - `is_admin` and `email_verified_at` aren't mass assignable, so users can't promote themselves.
 - Strict passwords in production. A password change or reset revokes every token.
@@ -217,7 +234,18 @@ You don't need to do anything about these:
 
 ## Part 2: Production guide
 
-This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.5, Redis and SQLite, with HTTPS from Let's Encrypt. Replace `api.example.com` with your domain throughout. [2.14](#214-using-laravel-forge-instead) maps the same steps to Laravel Forge.
+This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.5, Redis and SQLite, with HTTPS from Let's Encrypt. The API is served at `api.quottos.com` and emails come from `quottos.com`: if yours differ, replace both throughout. [2.14](#214-using-laravel-forge-instead) maps the same steps to Laravel Forge.
+
+**Launch order.** Follow the sections in order; each one assumes the ones before it:
+
+1. [2.2](#22-what-to-create-first): accounts and DNS, which take time to propagate, so start them first.
+2. [2.3](#23-prepare-the-code): CI is green on the commit you deploy.
+3. [2.4](#24-provision-the-server) to [2.7](#27-nginx-and-https): server, `.env`, code, nginx and HTTPS.
+4. [2.8](#28-create-the-first-admin): your admin account, which also proves that email works.
+5. [2.9](#29-scheduler) and [2.10](#210-backups-and-restore): the cron entries for the cleanups and the backups.
+6. [2.12](#212-smoke-tests-after-every-deployment) and [2.13](#213-monitoring): smoke tests, then monitoring, before telling anyone the API is live.
+
+**Run every `php artisan` command as `quottos`** (`sudo -iu quottos`), never as root. A command run as root can create root-owned files in `storage/` or `bootstrap/cache/`, which PHP-FPM, running as `quottos`, then can't write: every request answers `500`.
 
 ### 2.1 Where to host it
 
@@ -231,9 +259,9 @@ This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.
 
 ### 2.2 What to create first
 
-- [ ] **A domain or subdomain**, such as `api.example.com`, with an `A` record (and `AAAA` for IPv6) pointing to the server.
+- [ ] **The `api.quottos.com` DNS records**: an `A` record (and `AAAA` for IPv6) pointing to the server.
 - [ ] **The server**: Ubuntu 24.04 LTS, reachable with your SSH key.
-- [ ] **A mail provider account**, with the sending domain verified (SPF, DKIM, DMARC) and SMTP credentials ([C4](#c4)).
+- [ ] **A mail provider account**, with `quottos.com` verified as a sending domain (its SPF, DKIM and DMARC DNS records) and SMTP credentials ([C4](#c4)).
 - [ ] **Off-site storage for backups**: an S3, Backblaze B2 or Cloudflare R2 bucket, with an access key limited to that bucket.
 - [ ] **An uptime monitor**, such as UptimeRobot, Better Stack or Oh Dear.
 - [ ] **Somewhere to receive error alerts**: a Slack webhook or an error tracker ([I6](#i6)).
@@ -241,7 +269,7 @@ This guide sets Quottos up on one Ubuntu 24.04 LTS server with nginx, PHP-FPM 8.
 
 ### 2.3 Prepare the code
 
-1. The only code blocker left is [S3](#s3), and only if there's a proxy.
+1. No code change is needed. If a proxy or CDN (Cloudflare, a load balancer) will sit in front of nginx, note its IP ranges for `TRUSTED_PROXIES` in [2.5](#25-the-production-env) ([S3](#s3)).
 2. Run the quality gate, which runs the same steps as CI:
 
    ```bash
@@ -378,7 +406,7 @@ APP_ENV=production
 # Generated once by `php artisan key:generate --force`. Never regenerate it casually (see 2.15).
 APP_KEY=
 APP_DEBUG=false
-APP_URL=https://api.example.com
+APP_URL=https://api.quottos.com
 
 APP_LOCALE=en
 APP_FALLBACK_LOCALE=en
@@ -398,7 +426,7 @@ DB_DATABASE=/var/lib/quottos/database.sqlite
 DB_FOREIGN_KEYS=true
 # WAL, a 5-second busy timeout and NORMAL sync are config/database.php's defaults (C1).
 
-# Only the API docs page uses a session.
+# No route starts a session (the API uses tokens, and the docs page has no session either). These are safe defaults.
 SESSION_DRIVER=file
 SESSION_LIFETIME=120
 SESSION_ENCRYPT=false
@@ -406,7 +434,12 @@ SESSION_PATH=/
 SESSION_DOMAIN=null
 SESSION_SECURE_COOKIE=true
 
+# * lets any website call the API from a browser, which is safe with bearer tokens. Once the frontend is live, list its
+# addresses instead, e.g. https://quottos.com,https://www.quottos.com (E4).
 CORS_ALLOWED_ORIGINS=*
+
+# Empty when nginx on the server answers clients itself. Behind Cloudflare or a load balancer, their IPs or ranges (S3).
+TRUSTED_PROXIES=
 
 BROADCAST_CONNECTION=log
 FILESYSTEM_DISK=local
@@ -423,12 +456,13 @@ REDIS_PASSWORD=null
 REDIS_PORT=6379
 
 MAIL_MAILER=smtp
+# null with port 587 upgrades the connection with STARTTLS. For port 465, set MAIL_SCHEME=smtps.
 MAIL_SCHEME=null
 MAIL_HOST=smtp.your-provider.example
 MAIL_PORT=587
 MAIL_USERNAME=your-smtp-username
 MAIL_PASSWORD=your-smtp-password
-MAIL_FROM_ADDRESS="no-reply@example.com"
+MAIL_FROM_ADDRESS="no-reply@quottos.com"
 MAIL_FROM_NAME="${APP_NAME}"
 
 # Access tokens never expire (I1). The prefix only marks new tokens (E2).
@@ -436,6 +470,9 @@ SANCTUM_TOKEN_PREFIX=quottos_
 
 # Days the usage log and the quote serves are kept (I3). null keeps them forever.
 LOGS_RETENTION_DAYS=90
+
+# Days an account that never verified its email is kept before it is deleted (I8). null keeps them forever.
+UNVERIFIED_ACCOUNTS_RETENTION_DAYS=7
 
 API_VERSION=1.0.0
 ```
@@ -452,9 +489,9 @@ sudo -iu quottos
 git clone https://github.com/diogoagc/quottos.git /var/www/quottos
 cd /var/www/quottos
 
-cp .env.example .env
+touch .env
 chmod 600 .env
-nano .env                       # paste the production values from 2.5
+nano .env                       # paste the whole template from 2.5, with your SMTP values
 
 composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
 
@@ -467,7 +504,8 @@ php artisan migrate --force        # never --seed (C6)
 php artisan optimize               # caches config, routes, events and views
 php artisan scramble:cache         # caches the OpenAPI document for /docs/api
 
-php artisan about --only=environment   # check: production, debug OFF, URL https://api.example.com
+php artisan about --only=environment   # check: production, debug OFF, URL https://api.quottos.com
+php artisan schedule:list              # the three prune commands, daily
 exit
 
 sudo systemctl reload php8.5-fpm
@@ -483,7 +521,7 @@ If the repository is private, clone over SSH with a read-only deploy key instead
 server {
     listen 80;
     listen [::]:80;
-    server_name api.example.com;
+    server_name api.quottos.com;
     root /var/www/quottos/public;
 }
 ```
@@ -492,7 +530,7 @@ server {
 sudo ln -s /etc/nginx/sites-available/quottos /etc/nginx/sites-enabled/quottos
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot certonly --nginx -d api.example.com --deploy-hook "systemctl reload nginx"
+sudo certbot certonly --nginx -d api.quottos.com --deploy-hook "systemctl reload nginx"
 ```
 
 Certbot installs a timer that renews the certificate. Check renewal with `sudo certbot renew --dry-run`.
@@ -515,18 +553,18 @@ server {
 server {
     listen 80;
     listen [::]:80;
-    server_name api.example.com;
-    return 301 https://api.example.com$request_uri;
+    server_name api.quottos.com;
+    return 301 https://api.quottos.com$request_uri;
 }
 
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
-    server_name api.example.com;
+    # Ubuntu 24.04 ships nginx 1.24, which takes `http2` on the listen line. From nginx 1.25.1, `http2 on;` replaces it.
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name api.quottos.com;
 
-    ssl_certificate /etc/letsencrypt/live/api.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/api.example.com/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/api.quottos.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.quottos.com/privkey.pem;
 
     root /var/www/quottos/public;
     index index.php;
@@ -581,7 +619,7 @@ Registering needs working email, which you need anyway.
 1. Register with your own email:
 
    ```bash
-   curl -X POST https://api.example.com/v1/auth/register \
+   curl -X POST https://api.quottos.com/v1/auth/register \
      -H "Accept: application/vnd.api+json" -H "Content-Type: application/json" \
      -d '{"name": "Your Name", "email": "you@example.com", "password": "<strong password>", "password_confirmation": "<strong password>"}'
    ```
@@ -590,7 +628,7 @@ Registering needs working email, which you need anyway.
 2. Open the verification email and `POST` to its link with the token:
 
    ```bash
-   curl -X POST "<the link from the email>" -H "Accept: application/vnd.api+json" -H "Authorization: Bearer <token>"
+   curl -X POST "<the link from the email, in quotes>" -H "Accept: application/vnd.api+json" -H "Authorization: Bearer <token>"
    ```
 
 3. Make the account an admin:
@@ -640,7 +678,7 @@ find "$DIR" -name 'quottos-*.sqlite.gz' -mtime +14 -delete
 15 3 * * * /home/quottos/backup.sh >> /var/backups/quottos/backup.log 2>&1
 ```
 
-**Restore.** Stop PHP-FPM rather than relying on `php artisan down`, because the request log still writes in maintenance mode ([E8](#e8)). Make sure no backup or scheduled command is running meanwhile.
+**Restore.** Stop PHP-FPM, so no request reaches the database while its files are swapped: maintenance mode stops the request log ([E8](#e8)), but stopping PHP is the only way to be sure. Make sure no backup or scheduled command is running meanwhile.
 
 ```bash
 sudo systemctl stop php8.5-fpm
@@ -697,26 +735,26 @@ If a step fails, the script stops with the API still in maintenance mode. That's
 ### 2.12 Smoke tests after every deployment
 
 ```bash
-# The root answers JSON:API, and its links use https://api.example.com.
-curl -si https://api.example.com/ | head -20
+# The root answers JSON:API, and its links use https://api.quottos.com.
+curl -si https://api.quottos.com/ | head -20
 
 # The health check answers 200.
-curl -si https://api.example.com/up | head -1
+curl -si https://api.quottos.com/up | head -1
 
 # A published quote, or a 404 until an admin publishes one.
-curl -si https://api.example.com/v1/quotes/random -H "Accept: application/vnd.api+json"
+curl -si https://api.quottos.com/v1/quotes/random -H "Accept: application/vnd.api+json"
 
 # An unknown route answers a JSON:API 404, without a "meta" trace (APP_DEBUG is off).
-curl -s https://api.example.com/v1/nope
+curl -s https://api.quottos.com/v1/nope
 
 # The security headers are there, HSTS included.
-curl -sI https://api.example.com/v1/quotes/random | grep -i -E 'strict-transport|content-security|x-content-type|x-frame'
+curl -sI https://api.quottos.com/v1/quotes/random | grep -i -E 'strict-transport|content-security|x-content-type|x-frame'
 
 # Another Host gets no answer, a 421 or a 400: never a 200 with evil.example in the links (S2).
-curl -si https://api.example.com/ -H "Host: evil.example" | head -5
+curl -si https://api.quottos.com/ -H "Host: evil.example" | head -5
 
 # The docs load.
-curl -s -o /dev/null -w "%{http_code}\n" https://api.example.com/docs/api
+curl -s -o /dev/null -w "%{http_code}\n" https://api.quottos.com/docs/api
 ```
 
 After the first deployment, also run the whole flow by hand once: register with a real mailbox, receive and use the verification link, log in, create an author, a category and a quote, approve the three as an admin, and get the quote from `/v1/quotes/random`.
@@ -725,7 +763,7 @@ After the first deployment, also run the whole flow by hand once: register with 
 
 | What | How |
 | --- | --- |
-| Uptime | An external monitor on `https://api.example.com/up` (it checks the database too, [I12](#i12)) and on `/v1/quotes/random`, every minute |
+| Uptime | An external monitor on `https://api.quottos.com/up` (it checks the database too, [I12](#i12)) and on `/v1/quotes/random`, every minute |
 | Errors | Slack alerts or an error tracker ([I6](#i6)) |
 | Certificate | Certbot renews it. Most uptime monitors also warn before a certificate expires. |
 | Backups | Check that the bucket gets a new file every night, or have the backup cron ping a heartbeat monitor |
@@ -739,7 +777,7 @@ Forge automates most of 2.4 to 2.11. The details of its interface change, so che
 | Step | In Forge |
 | --- | --- |
 | Server (2.4) | Create a server with Ubuntu 24.04 and PHP 8.5. No database server is needed for SQLite. Redis comes with Forge's app servers. |
-| Site | Add `api.example.com` as a Laravel site with the web directory `/public`, and connect the GitHub repository on the `main` branch |
+| Site | Add `api.quottos.com` as a Laravel site with the web directory `/public`, and connect the GitHub repository on the `main` branch |
 | `.env` (2.5) | Paste it in the site's environment editor, with `DB_DATABASE=/home/forge/quottos-data/database.sqlite`, a directory you create outside the site |
 | HTTPS (2.7) | Request a Let's Encrypt certificate on the site |
 | Unknown hosts (S2) | Check that unknown hosts get no answer, with the `Host: evil.example` smoke test in 2.12 |
@@ -772,8 +810,8 @@ That last job, added to `.github/workflows/tests.yml`:
 | Make a user an admin | `php artisan app:make-admin someone@example.com` |
 | Prune now, without waiting for midnight | `php artisan app:prune-expired-tokens`, `php artisan app:prune-logs` and `php artisan app:prune-unverified-users` |
 | Change how long the logs are kept | Set `LOGS_RETENTION_DAYS` in `.env` (`null` keeps them forever), then `php artisan optimize` |
-| Restore a deleted account | `php artisan tinker`, then `app(\App\Services\User\UserService::class)->restore(\App\Models\User::withTrashed()->where('email', 'someone@example.com')->firstOrFail());` |
-| Revoke every token of a user | `php artisan tinker`, then `\App\Models\User::where('email', 'someone@example.com')->firstOrFail()->tokens()->delete();` |
+| Restore a deleted account | `php artisan tinker`, then `app(\App\Actions\User\RestoreUser::class)->handle(\App\Models\User::query()->withTrashed()->where('email', 'someone@example.com')->firstOrFail());` |
+| Revoke every token of a user | `php artisan tinker`, then `\App\Models\User::query()->where('email', 'someone@example.com')->firstOrFail()->tokens()->delete();` |
 | Rotate `APP_KEY` | `php artisan key:generate --show` prints a new key. Move the current key to `APP_PREVIOUS_KEYS`, put the new one in `APP_KEY`, then `php artisan optimize` and reload PHP-FPM. Verification links already sent keep working. |
 | Update dependencies | Merge Dependabot's pull requests once CI is green, then deploy. Run `composer audit` on the server now and then too. |
 | Check the database | `sqlite3 /var/lib/quottos/database.sqlite 'PRAGMA integrity_check;'` once a month. After a large prune, `VACUUM` gives the space back: it locks the database, so run it in maintenance mode. |
