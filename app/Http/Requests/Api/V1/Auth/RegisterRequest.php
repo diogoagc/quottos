@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Api\V1\Auth;
 
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 final class RegisterRequest extends FormRequest
@@ -41,7 +43,7 @@ final class RegisterRequest extends FormRequest
                 'string',
                 'email',
                 'max:255',
-                'unique:users,email',
+                Rule::unique(User::class, 'email'),
             ],
             'password' => [
                 'required',

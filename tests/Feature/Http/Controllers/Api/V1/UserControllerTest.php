@@ -356,6 +356,23 @@ describe('destroy', function () {
         $this->assertSoftDeleted($quote);
     });
 
+    it('gives the content the account deletion time and keeps its updated_at', function () {
+        actingAsAdmin();
+        $this->travelTo('2026-01-01 10:00:00');
+        $user = User::factory()->create();
+        $quote = Quote::factory()->for($user, 'creator')->create();
+        $this->travelTo('2026-01-02 10:00:00');
+
+        $response = $this->deleteJson(route('users.destroy', $user));
+
+        $response->assertNoContent();
+        $this->assertDatabaseHas('quotes', [
+            'id' => $quote->id,
+            'deleted_at' => '2026-01-02 10:00:00',
+            'updated_at' => '2026-01-01 10:00:00',
+        ]);
+    });
+
     it('lets an admin delete another admin', function () {
         actingAsAdmin();
         $otherAdmin = User::factory()->admin()->create();

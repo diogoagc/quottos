@@ -229,6 +229,10 @@ Apply these rules to every class you write, now and later.
 - Every query on a model class starts with `Model::query()`, in the app, the seeders and the tests, never a static
   shortcut like `Model::where()`, `Model::find()`, `Model::create()` or `Model::all()`. A query from a record goes
   through its relationship method (`$note->tags()->exists()`).
+- Reads and writes go through Eloquent, never `->toBase()` or a table name: bulk `update()`, `delete()` and
+  `restore()` on a model query (inside `Model::withoutTimestamps()` when `updated_at` must not change), and
+  `Rule::exists(X::class, 'id')` / `Rule::unique(X::class, …)`. The `DB` facade is only for `DB::transaction()`, a
+  table without a model, the health check and migrations, which never use models.
 - Shared behaviour is a trait in `app/Models/Concerns`. If records belong to users, create `HasCreator`: on
   `creating` it fills `created_by` with `auth()->id()` when empty, and it adds `creator(): BelongsTo`,
   `isOwnedBy(User $user): bool` and a protected `#[Scope] ownedBy(Builder $query, User $user)`.

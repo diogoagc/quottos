@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Quote;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Spatie\QueryBuilder\AllowedFilter;
@@ -85,9 +86,11 @@ final class UserService
             $user->tokens()->delete();
             $user->delete();
 
-            foreach ($this->ownedContent($user) as $content) {
-                $content->toBase()->update(['deleted_at' => $user->deleted_at]);
-            }
+            Model::withoutTimestamps(function () use ($user): void {
+                foreach ($this->ownedContent($user) as $content) {
+                    $content->update(['deleted_at' => $user->deleted_at]);
+                }
+            });
         });
     }
 

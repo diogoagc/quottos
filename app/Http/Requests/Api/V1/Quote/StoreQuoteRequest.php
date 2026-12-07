@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Api\V1\Quote;
 
 use App\Dtos\Quote\StoreQuoteDto;
+use App\Models\Author;
+use App\Models\Category;
 use App\Models\Quote;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -32,12 +34,12 @@ final class StoreQuoteRequest extends FormRequest
             'author_id' => [
                 'required',
                 'uuid',
-                Rule::exists('authors', 'id')->where('created_by', $this->user()->id),
+                Rule::exists(Author::class, 'id')->where('created_by', $this->user()->id),
             ],
             'categories' => ['nullable', 'array'],
             'categories.*' => [
                 'uuid',
-                Rule::exists('categories', 'id')->where('created_by', $this->user()->id),
+                Rule::exists(Category::class, 'id')->where('created_by', $this->user()->id),
             ],
         ];
     }

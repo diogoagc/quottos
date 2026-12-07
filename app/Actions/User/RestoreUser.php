@@ -6,13 +6,15 @@ use App\Models\Author;
 use App\Models\Category;
 use App\Models\Quote;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Restore a deleted account with the content that was deleted with it.
  *
  * Only content whose `deleted_at` is the account's comes back: quotes, authors and categories the user deleted
- * themselves were deleted permanently and are gone.
+ * themselves were deleted permanently and are gone. The content is restored in bulk, without model events or a new
+ * `updated_at`, as it was deleted.
  */
 final class RestoreUser
 {
@@ -29,9 +31,11 @@ final class RestoreUser
                 Category::query()->ownedBy($user),
             ];
 
-            foreach ($ownedContent as $content) {
-                $content->onlyTrashed()->where('deleted_at', $deletedAt)->toBase()->update(['deleted_at' => null]);
-            }
+            Model::withoutTimestamps(function () use ($ownedContent, $deletedAt): void {
+                foreach ($ownedContent as $content) {
+                    $content->onlyTrashed()->where('deleted_at', $deletedAt)->restore();
+                }
+            });
         });
     }
 }

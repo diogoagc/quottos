@@ -22,6 +22,23 @@ it('restores a deleted account with the quotes, authors and categories deleted w
     expect($quote->categories()->pluck('categories.id')->all())->toBe([$category->id]);
 });
 
+it('keeps the updated_at of the content it restores', function () {
+    $this->travelTo('2026-01-01 10:00:00');
+    $user = User::factory()->create();
+    $quote = Quote::factory()->for($user, 'creator')->create();
+    $this->travelTo('2026-01-02 10:00:00');
+    app(UserService::class)->delete($user);
+    $this->travelTo('2026-01-03 10:00:00');
+
+    app(RestoreUser::class)->handle($user);
+
+    $this->assertDatabaseHas('quotes', [
+        'id' => $quote->id,
+        'deleted_at' => null,
+        'updated_at' => '2026-01-01 10:00:00',
+    ]);
+});
+
 it('leaves deleted the content that was deleted at another time', function () {
     $user = User::factory()->create();
     $hiddenEarlier = Quote::factory()->for($user, 'creator')->create();

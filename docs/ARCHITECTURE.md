@@ -566,12 +566,14 @@ Deleting a chunk at a time keeps each statement short, so SQLite's write lock is
 - Factories are linked with `#[UseFactory(PostFactory::class)]` on the model and `#[UseModel(Post::class)]` on the factory. Observers are attached with `#[ObservedBy]`.
 - Scopes are protected methods with the `#[Scope]` attribute.
 - Every query on a model class starts with `Model::query()`: `Post::query()->where(…)`, `Post::query()->create(…)`, never a static shortcut such as `Post::where(…)`, `Post::find(…)`, `Post::create(…)` or `Post::all()`. This applies everywhere: the application, the seeders and the tests. A query that starts from a record goes through its relationship method (`$post->comments()->exists()`), which is just as visible.
+- Reads and writes go through Eloquent, never `->toBase()` or a table name. Bulk `update()`, `delete()` and `restore()` run on a model query, inside `Model::withoutTimestamps()` when `updated_at` must not change, and validation rules take the model class (`Rule::exists(Post::class, 'id')`). The `DB` facade is kept for what Eloquent has no API for: `DB::transaction()`, the `password_reset_tokens` table, which has no model, the health check's `select 1`, and migrations. The one raw fragment, `lower(name)`, is a `whereRaw()` on an Eloquent query, because it must match the unique index exactly.
 - Models have `@property` PHPDocs for every column, for static analysis.
 - Models are `final`, except `User`.
 
 **Why.**
 - `$fillable` arrays put the whole list of assignable columns in one visible place. They are also what the rest of the ecosystem expects (packages, tutorials).
 - `Model::query()` makes the start of a query explicit, so a reader sees at once where the code talks to the database. It also gives the IDE and Larastan the right return type, and avoids the magic static calls.
+- A query built on the model takes its table, connection, global scopes (soft deletes) and timestamps from the model, so it can't forget them, and a rule that names the model follows a renamed table. Migrations are the exception: they run against the schema of their date, while a model describes today's, so they use `DB::table()` and Blueprint.
 - `#[Scope]` methods are the Laravel 12+ way to declare scopes, without the `scope` prefix.
 
 **Advantages.** Consistent, typed models that static analysis understands.
@@ -1110,7 +1112,7 @@ The responses that carry an access token (logging in and registering) also get `
 **Advantages.** Auditing is impossible to skip and invisible to the business code.
 
 **Disadvantages.**
-- Bulk queries (`->toBase()->update()`) fire no model events, so they aren't audited row by row. That's used on purpose where one entry covers the whole change.
+- Bulk queries (`update()` or `restore()` on a model query) fire no model events, so they aren't audited row by row. That's used on purpose where one entry covers the whole change.
 - The log isn't exposed by the API yet: it's read in the database.
 
 ### 10.3 Retention and scheduled cleanups

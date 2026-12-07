@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Api\V1\Quote;
 
 use App\Dtos\Quote\UpdateQuoteDto;
+use App\Models\Author;
+use App\Models\Category;
 use App\Models\Quote;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -36,12 +38,12 @@ final class UpdateQuoteRequest extends FormRequest
             'author_id' => [
                 'sometimes',
                 'uuid',
-                Rule::exists('authors', 'id')->where('created_by', $this->quote()->created_by),
+                Rule::exists(Author::class, 'id')->where('created_by', $this->quote()->created_by),
             ],
             'categories' => ['sometimes', 'array'],
             'categories.*' => [
                 'uuid',
-                Rule::exists('categories', 'id')->where('created_by', $this->quote()->created_by),
+                Rule::exists(Category::class, 'id')->where('created_by', $this->quote()->created_by),
             ],
         ];
     }
