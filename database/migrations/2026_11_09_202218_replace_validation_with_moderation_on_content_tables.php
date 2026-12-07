@@ -91,12 +91,17 @@ return new class extends Migration
      *
      * SQLite rebuilds a table to add or drop a foreign key, and the rebuild only recreates indexes on plain columns:
      * it would turn these expression indexes into a unique index on `created_by` alone. They are dropped first and
-     * created again afterwards.
+     * created again afterwards. Blueprint drops them, since each driver spells `DROP INDEX` differently.
      */
     private function withoutNameIndexes(Closure $callback): void
     {
-        DB::statement('DROP INDEX authors_created_by_name_unique');
-        DB::statement('DROP INDEX categories_created_by_name_unique');
+        Schema::table('authors', function (Blueprint $table): void {
+            $table->dropUnique('authors_created_by_name_unique');
+        });
+
+        Schema::table('categories', function (Blueprint $table): void {
+            $table->dropUnique('categories_created_by_name_unique');
+        });
 
         $callback();
 
