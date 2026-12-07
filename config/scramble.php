@@ -98,7 +98,15 @@ return [
 
             Every error is a JSON:API error document, whatever the `Accept` header: `{"errors": [{"status", "title", "detail"}]}`. A 422 has one error per failed rule, and its `source` names the field: `pointer` for a body field (`/categories/0`), `parameter` for a query parameter (`filter[category]`). Every 404 says `Resource not found.`, whether the resource doesn't exist or you may not see it.
 
-            The API allows 60 requests a minute per user, or per IP for guests. Requests that create, change or delete something with a token also share 30 a minute per user. Logging in, registering, password resets and password checks allow 5 a minute, and verifying the email and asking for a new link share 6. Going over a limit answers 429 with a `Retry-After` header.
+            The API allows 60 requests a minute per user, or per IP for guests. Requests that create, change or delete something with a token also share 30 a minute per user. Some endpoints are stricter:
+
+            - Logging in: 5 a minute per email and IP, 20 a minute per IP, and 50 an hour per email.
+            - Registering: 5 a minute and 20 an hour per IP.
+            - Asking for a password reset token and using it: 5 a minute per IP, shared.
+            - Changing the password and deleting the account: 5 a minute per user, shared.
+            - Verifying the email and asking for a new link: 6 a minute and 10 an hour per user, shared.
+
+            Going over a limit answers 429 with a `Retry-After` header.
             MARKDOWN,
     ],
 

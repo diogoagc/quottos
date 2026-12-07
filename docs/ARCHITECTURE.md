@@ -1191,6 +1191,7 @@ class MakeAdminCommand extends Command
 - Each rule of an Index Form Request has a one-line PHPDoc that becomes the parameter's description.
 - `/** @status 201 */` above a `return` documents a `201 Created`.
 - `AppServiceProvider::configureApiDocs()` adds what Scramble can't infer: the `429` with its `Retry-After` header on every operation, the `400` of the lists, the `403` of unverified users, the JSON:API error schema for every error, and the body of a `DELETE` that takes one.
+- `#[IgnoreResponse(…)]` on an action removes a response Scramble infers but the action never answers: the `409` of the profile update, which never changes the admin flag, the `422` of the email verification, whose request has no rules, and the `403` of the random quote, which anyone may see.
 - `config/scramble.php` documents only `v1`, holds the overview shown on the docs home page, and uses `MiddlewareAuthSecurityStrategy`, which marks every route behind `auth:sanctum` as needing a Bearer token. Its `middleware` leaves out the `web` group, so opening the docs starts no session and sets no cookie.
 
 **Why.** Hand-written API docs drift from the code. Generated docs can't, and writing them as PHPDoc keeps the explanation next to the code it explains.
@@ -1200,10 +1201,11 @@ class MakeAdminCommand extends Command
 - A "try it" console for free.
 
 **Disadvantages.**
-- Scramble infers from code, and some responses need the transformers above.
+- Scramble infers from code, and some responses need the transformers or `#[IgnoreResponse]` above.
+- The overview in `config/scramble.php` is written by hand, so a change to the rate limits, the quota or the token rules must update it too.
 - The docs are public. They only describe endpoints the API already exposes, so they reveal nothing an attacker couldn't find, and they make the root link useful.
 
-**Where.** `config/scramble.php`, `AppServiceProvider::configureApiDocs()`, every controller. `tests/Feature/Config/ScrambleTest.php` checks that every reference resolves and every operation has a summary and responses.
+**Where.** `config/scramble.php`, `AppServiceProvider::configureApiDocs()`, every controller. `tests/Feature/Config/ScrambleTest.php` checks that every reference resolves, every operation has a summary and responses, and the responses an endpoint never answers are left out.
 
 ---
 

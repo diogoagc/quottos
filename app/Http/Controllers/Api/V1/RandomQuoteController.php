@@ -6,6 +6,7 @@ use App\Actions\Quote\ServeRandomQuote;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\QuoteResource;
 use App\Models\Quote;
+use Dedoc\Scramble\Attributes\IgnoreResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -23,6 +24,7 @@ final class RandomQuoteController extends Controller
      *
      * Each quote served is counted. When a token is sent, the serve is counted for its user, and otherwise for a guest.
      */
+    #[IgnoreResponse(403)]
     public function show(Request $request): QuoteResource
     {
         Gate::authorize('viewRandom', Quote::class);

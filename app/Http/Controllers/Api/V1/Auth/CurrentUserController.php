@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\Auth\DeleteAccountRequest;
 use App\Http\Requests\Api\V1\Auth\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
 use App\Services\User\UserService;
+use Dedoc\Scramble\Attributes\IgnoreResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -31,6 +32,7 @@ final class CurrentUserController extends Controller
      *
      * The email of an account can't be changed: sending one answers 422.
      */
+    #[IgnoreResponse(409)]
     public function update(UpdateProfileRequest $request): UserResource
     {
         $user = $this->userService->update($request->user(), $request->payload());

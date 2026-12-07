@@ -61,6 +61,16 @@ it('documents the endpoints that create a resource as 201 Created', function () 
     }
 });
 
+it('leaves out a response Scramble infers but the endpoint never answers', function (string $path, string $method, string $status) {
+    $response = $this->getJson(route('scramble.docs.document'));
+
+    expect($response->json("paths.{$path}.{$method}.responses"))->toBeArray()->not->toHaveKey($status);
+})->with([
+    'a 409 for the profile update, which never changes the admin flag' => ['/auth/user', 'patch', '409'],
+    'a 422 for verifying the email, whose request has no rules' => ['/auth/email/verify/{id}/{hash}', 'post', '422'],
+    'a 403 for the random quote, which anyone may see' => ['/quotes/random', 'get', '403'],
+]);
+
 it('documents the page parameter of every list', function () {
     $response = $this->getJson(route('scramble.docs.document'));
 

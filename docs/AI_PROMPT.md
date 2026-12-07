@@ -455,7 +455,10 @@ Build the resource from "Your project" through every layer:
    registers a `JsonApiErrors` schema (`errors[]` of `status`, `title`, `detail`, `source.pointer`,
    `source.parameter`, `meta`) and uses it, as `application/vnd.api+json`, for every response with a status of 400
    or more.
-3. Check: `php artisan scramble:analyze --fail-on-empty` prints no warning, and every operation has a summary.
+3. Put `#[IgnoreResponse(<status>)]` on an action whose inferred response it never answers: a `@throws` of the
+   service the request can't reach, the 422 of a Form Request without rules, the 403 of an ability that always
+   allows.
+4. Check: `php artisan scramble:analyze --fail-on-empty` prints no warning, and every operation has a summary.
 
 # Step 11: Tests
 
