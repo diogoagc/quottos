@@ -12,7 +12,8 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 /*
- * The scheduler runs from a cron entry that calls `php artisan schedule:run` every minute.
+ * In production, Laravel Cloud's scheduler, turned on in the App cluster's settings, calls `php artisan schedule:run`
+ * every minute.
  */
 Schedule::command(PruneExpiredTokensCommand::class)->daily();
 Schedule::command(PruneLogsCommand::class)->daily();

@@ -12,10 +12,10 @@ Think of a restaurant. You (the client) don't walk into the kitchen (the server)
 
 ### How does an API work?
 
-Most APIs today are **web APIs**. The client sends an HTTP request to a URL, and the server answers with data, usually in **JSON**, a text format that programs in every language can read. Here's a real example, asking Quottos for a random quote:
+Most APIs today are **web APIs**. The client sends an HTTP request to a URL, and the server answers with data, usually in **JSON**, a text format that programs in every language can read. Here's a real example, asking Quottos for a random quote. Paste it into a terminal to try it:
 
 ```bash
-curl http://localhost:8000/v1/quotes/random
+curl https://api.quottos.com/v1/quotes/random
 ```
 
 ```json
@@ -67,7 +67,7 @@ The client could be a website, a mobile app, a smartwatch or another server: the
 
 ### API vs. website
 
-A website answers **pages for people** to read. An API answers **data for programs** to use. The same API can feed a website, a mobile app and a partner's system at the same time, which is why so many products are built "API first". Quottos is an API only: even its home URL answers JSON, not a page.
+A website answers **pages for people** to read. An API answers **data for programs** to use. The same API can feed a website, a mobile app and a partner's system at the same time, which is why so many products are built "API first". Quottos is an API only: even its home URL answers JSON, not a page. Its website, [quottos.com](https://quottos.com), is a separate application that gets its quotes from the API, like any other client.
 
 ### Why do APIs matter?
 
@@ -82,8 +82,13 @@ A website answers **pages for people** to read. An API answers **data for progra
 
 **Quottos** is a real REST API that puts all of the above into practice. It serves quotes, and it's built with [Laravel 13](https://laravel.com/) and PHP 8.5 to be **read and learned from**: a clean, fully tested and documented codebase you can study, or use as the starting point of your own API.
 
-> [!NOTE]
-> **Quottos isn't in production yet.** It's still being built and isn't deployed anywhere, so there's no public API to call and the live documentation link below doesn't answer yet. To try it today, [install it locally](#installation).
+Quottos is live:
+
+- **The website**: [quottos.com](https://quottos.com).
+- **The API**: [api.quottos.com](https://api.quottos.com), with every endpoint under `https://api.quottos.com/v1`.
+- **The API documentation**: [api.quottos.com/docs/api](https://api.quottos.com/docs/api).
+
+You can call the API without installing anything, or [run your own copy locally](#installation).
 
 What it does:
 
@@ -96,8 +101,6 @@ What it does:
 - **Self-documenting**: an interactive reference generated from the code.
 
 How it's built: versioned endpoints under `/v1`, [JSON:API](https://jsonapi.org/) responses, [Sanctum](https://laravel.com/docs/sanctum) tokens, Policies for every permission, thin controllers over services, more than 750 [Pest](https://pestphp.com/) tests including architecture tests, [Larastan](https://github.com/larastan/larastan) static analysis, and CI on every push.
-
-<!-- Replace the API documentation link below with its live URL. -->
 
 | Read this | To learn |
 | --- | --- |
@@ -168,7 +171,7 @@ Everything is set in the `.env` file, created from [`.env.example`](.env.example
 | --- | --- | --- |
 | `APP_URL` | `http://localhost:8000` | The address the API is served at. Links in emails are built from it, so it must match. |
 | `MAIL_MAILER` | `log` | How emails are sent. With `log`, they're written to `storage/logs/laravel.log`: copy the verification link or reset token from there. |
-| `CORS_ALLOWED_ORIGINS` | `*` | The websites allowed to call the API from a browser, separated by commas, e.g. `https://quottos.com,https://www.quottos.com`. `*` allows all of them. |
+| `CORS_ALLOWED_ORIGINS` | `*` | The websites allowed to call the API from a browser, separated by commas, e.g. `https://quottos.com,http://localhost:3000`. `*` allows all of them. |
 | `LOGS_RETENTION_DAYS` | `90` | How many days the usage log is kept. `null` keeps it forever. |
 | `UNVERIFIED_ACCOUNTS_RETENTION_DAYS` | `7` | How many days an account that never verified its email is kept. `null` keeps them forever. |
 

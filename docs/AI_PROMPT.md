@@ -94,14 +94,16 @@ Check: `composer install` and `composer analyse` succeed.
    action. Ids in requests are validated with the `uuid` rule.
 4. **Admins.** Add `$table->boolean('is_admin')->default(false)` to users. `is_admin` is not fillable; the model has
    `protected $attributes = ['is_admin' => false]`, a `boolean` cast and an `isAdmin(): bool` method.
-5. **SQLite everywhere.** Keep `DB_CONNECTION=sqlite`. In `config/database.php`, set the SQLite connection's
-   `busy_timeout` to `env('DB_BUSY_TIMEOUT', 5000)`, `journal_mode` to `env('DB_JOURNAL_MODE', 'wal')` and
-   `synchronous` to `env('DB_SYNCHRONOUS', 'normal')`, with this comment above them: nearly every request writes, and
-   in SQLite's default journal a write blocks every read; in WAL mode reads go on while one write runs, a write waits
-   up to 5 seconds for the lock, NORMAL is safe with WAL, and WAL doesn't work on a network filesystem. Set
+5. **SQLite locally and in the tests.** Keep `DB_CONNECTION=sqlite`. In `config/database.php`, set the SQLite
+   connection's `busy_timeout` to `env('DB_BUSY_TIMEOUT', 5000)`, `journal_mode` to `env('DB_JOURNAL_MODE', 'wal')`
+   and `synchronous` to `env('DB_SYNCHRONOUS', 'normal')`, with this comment above them: nearly every request writes,
+   and in SQLite's default journal a write blocks every read; in WAL mode reads go on while one write runs, a write
+   waits up to 5 seconds for the lock, NORMAL is safe with WAL, and WAL doesn't work on a network filesystem. Set
    `transaction_mode` to `IMMEDIATE`, with this comment above it: SQLite ignores `lockForUpdate()`; IMMEDIATE takes
-   the write lock when a transaction begins, so transactions that read, check and then write run one after the
-   other.
+   the write lock when a transaction begins, so transactions that read, check and then write run one after the other.
+   Production can run on another engine, such as MySQL on Laravel Cloud, whose filesystem doesn't keep an SQLite file
+   between deploys: migrations use Blueprint wherever it can express the change, and any raw SQL must work on both
+   SQLite and the production engine.
 6. **Environment.** In `.env.example`: `APP_NAME=<app name>`, `APP_URL=http://localhost:8000`,
    `CORS_ALLOWED_ORIGINS=*` and `LOGS_RETENTION_DAYS=90`, each under a one-line comment, and remove `BCRYPT_ROUNDS`.
    Create and commit `.env.testing` with `APP_ENV=testing`, a generated `APP_KEY`, `APP_URL=http://localhost`,
@@ -438,7 +440,8 @@ Build the resource from "Your project" through every layer:
    soft deleted users. `app:prune-unverified-users` calls it with `now()->subDays($days)`, also when run by hand, so
    a new account is never deleted (null deletes nothing, less than 1 day is an error).
 7. In `routes/console.php`: `Schedule::command(PruneExpiredTokensCommand::class)->daily();` and the same for
-   `PruneLogsCommand` and `PruneUnverifiedUsersCommand`, with a comment saying a cron entry runs `php artisan schedule:run` every minute.
+   `PruneLogsCommand` and `PruneUnverifiedUsersCommand`, with a comment saying production must run
+   `php artisan schedule:run` every minute (a cron entry, or the platform's scheduler, such as Laravel Cloud's).
 
 # Step 10: API documentation with Scramble
 

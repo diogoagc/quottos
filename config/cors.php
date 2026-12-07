@@ -25,7 +25,7 @@ return [
     'allowed_methods' => ['*'],
 
     /*
-     * Comma-separated origins that may call the API from a browser, e.g. "https://quottos.com,https://www.quottos.com".
+     * Comma-separated origins that may call the API from a browser, e.g. "https://quottos.com,http://localhost:3000".
      * Every origin is allowed by default: the API uses Bearer tokens instead of cookies, so a page on another origin
      * can only send a token it already holds.
      */

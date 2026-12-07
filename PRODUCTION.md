@@ -202,7 +202,7 @@
 - [x] <a id="e1"></a>**E1. Make Sanctum token-only.** Done: `config/sanctum.php` has `'guard' => []`, so Sanctum only reads bearer tokens and never tries a session, and `'routes' => false`, so `/sanctum/csrf-cookie` is gone too.
 - [ ] <a id="e2"></a>**E2. Prefix the tokens.** `SANCTUM_TOKEN_PREFIX=quottos_` makes a leaked token easy to recognize, and easy to match with a secret-scanning pattern. Existing tokens keep working.
 - [x] <a id="e3"></a>**E3. Serve the docs without a session.** Done. `config/scramble.php` uses `[RestrictedDocsAccess::class]` alone, without the `web` group, so a visit to the public docs starts no session and sets no cookie. The `viewApiDocs` gate accepts guests.
-- [ ] <a id="e4"></a>**E4. Tighten CORS once the clients are known.** `max_age` is `3600`, so browsers send a preflight at most once an hour. `CORS_ALLOWED_ORIGINS=*` is safe with bearer tokens, but once the frontend's address is known (such as `https://quottos.com`), list it there.
+- [ ] <a id="e4"></a>**E4. Tighten CORS once the clients are known.** `max_age` is `3600`, so browsers send a preflight at most once an hour. `CORS_ALLOWED_ORIGINS=*` is safe with bearer tokens, but the frontend is now live at `https://quottos.com` (`www.quottos.com` redirects to it): to let only it call the API from a browser, set `CORS_ALLOWED_ORIGINS=https://quottos.com`. Keep `*` if other websites should be able to use the public API too.
 - [x] <a id="e5"></a>**E5. Make the login take the same time either way.** Done: `LogInUser` hashes the password when no account has the email, so a wrong email takes as long as a wrong password.
 - [x] <a id="e6"></a>**E6. Mind bcrypt's 72 bytes.** Done: `config/hashing.php` is published with `argon2id` as the default driver, so `HASH_DRIVER` doesn't need setting. bcrypt reads only the first 72 bytes of a password and silently ignores the rest. A local database seeded with bcrypt hashes needs `migrate:fresh --seed`.
 - [x] <a id="e7"></a>**E7. Lowercase the email in `app:make-admin`.** Done. Emails are stored in lowercase, and the command now lowercases the email it's given, so `Jane@Example.com` finds the account.
@@ -434,8 +434,8 @@ SESSION_PATH=/
 SESSION_DOMAIN=null
 SESSION_SECURE_COOKIE=true
 
-# * lets any website call the API from a browser, which is safe with bearer tokens. Once the frontend is live, list its
-# addresses instead, e.g. https://quottos.com,https://www.quottos.com (E4).
+# * lets any website call the API from a browser, which is safe with bearer tokens. To allow only the frontend, set it
+# to https://quottos.com instead (E4).
 CORS_ALLOWED_ORIGINS=*
 
 # Empty when nginx on the server answers clients itself. Behind Cloudflare or a load balancer, their IPs or ranges (S3).

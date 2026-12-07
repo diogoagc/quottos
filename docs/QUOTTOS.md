@@ -415,7 +415,7 @@ Quottos sends two emails, both as plain text with what to send to the API, becau
 | Verify your email address | An account registers, or asks for a new link | A link to `POST`, with the account's token, valid for 60 minutes |
 | Reset your password | Someone asks for a password reset for an address that has an account | A token to send to `POST /auth/reset-password`, valid for 60 minutes |
 
-The links always point to the API's configured address (`APP_URL`), never to the address a request was sent to, so a forged request can't make Quottos email a link to another site.
+The links always point to the API's configured address (`APP_URL`, `https://api.quottos.com` in production), never to the address a request was sent to, so a forged request can't make Quottos email a link to another site.
 
 ## Errors
 

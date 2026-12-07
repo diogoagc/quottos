@@ -97,7 +97,7 @@ Each layer has one job, and architecture tests ([section 14.5](#145-architecture
 
 ### 3.1 An API only, with no frontend
 
-**Decision.** The application is a JSON API and nothing else. Vite, Tailwind, npm and the Blade welcome page were removed. `resources/views` is empty. A website or mobile app that uses the API is a separate project.
+**Decision.** The application is a JSON API and nothing else. Vite, Tailwind, npm and the Blade welcome page were removed. `resources/views` is empty. A website or mobile app that uses the API is a separate project, like the Quottos website: it's served at `https://quottos.com` and calls the API at `https://api.quottos.com`.
 
 **Why.** An API and a user interface change for different reasons, at different speeds, and are often built by different people. Keeping the UI out keeps the API repository small, and forces every feature to exist as an endpoint first.
 
@@ -171,33 +171,32 @@ Route::prefix('v1')->group(function () {
 
 **Advantages.** Discoverable, cheap, and consistent with the rest of the API (JSON, no HTML).
 
-**Disadvantages.** None worth noting. A landing page, if ever wanted, belongs to a separate website.
+**Disadvantages.** None worth noting. The landing page is the separate website, `https://quottos.com`.
 
 **Where.** `app/Http/Controllers/HomeController.php`, `routes/web.php`.
 
-### 3.5 SQLite everywhere, production included
+### 3.5 SQLite locally and in the tests, MySQL in production
 
-**Decision.** SQLite is the database in development, in the tests and, for now, in production. It runs in WAL mode, and transactions use the `IMMEDIATE` mode (`config/database.php`).
+**Decision.** SQLite is the database in development and in the tests. Production runs on MySQL ([Laravel MySQL](https://laravel.com/cloud/docs/resources/databases/laravel-mysql), on Laravel Cloud). The code doesn't know which one it runs on: it uses Eloquent and the query builder, and its only raw SQL is `lower(name)`, in a validation rule and a unique index, which both engines support. The SQLite connection runs in WAL mode, and its transactions use the `IMMEDIATE` mode (`config/database.php`). The MySQL connection is Laravel's default.
 
-**Why.** For a small API, SQLite is fast, needs no server, and is backed up with one command. The same engine everywhere means a query that works locally works in production.
+**Why SQLite locally.** It needs no server: `composer setup` creates the database file, so a contributor has nothing to install or configure.
 
 Nearly every request writes something: a row in the usage log, the token's last use, a quote serve. In SQLite's default journal, a write blocks every read, so those small writes would keep making every other request wait. In WAL (write-ahead logging) mode, a write goes to a separate `-wal` file first and is merged into the database later, so reads go on while it runs. Writes still take turns: a write waits up to 5 seconds (`busy_timeout`) for the lock before it fails. `synchronous` is `NORMAL`, which is safe in WAL mode and faster than the default `FULL`.
 
 SQLite has one more important difference: it ignores `lockForUpdate()`. A transaction that reads a row, checks something and then writes could act on a stale read when another request writes in between. In `IMMEDIATE` mode, a transaction takes the database's write lock as soon as it begins, so such transactions run one after the other.
 
+**Why MySQL in production.** Laravel Cloud's filesystem is ephemeral: every deploy resets it, and each replica has its own. An SQLite file would lose its data on every deploy and couldn't be shared by several replicas, which is why Laravel Cloud doesn't support SQLite in production. Laravel MySQL is a managed database that every replica shares, with automated backups, and on it the `lockForUpdate()` calls lock rows as written ([section 6.1](#61-transactions-locks-and-re-reading)).
+
 **Advantages.**
 - Zero setup for contributors: no database server, no credentials.
-- One file to back up and restore.
-- The tests run on the same engine as production.
-- Reads never wait for a write.
+- Production gets a managed database that survives deploys, is shared by every replica, and is backed up.
+- Locally, reads never wait for a write.
 
 **Disadvantages.**
-- One writer at a time. Fine for this API's traffic, a limit for a busy one.
-- `IMMEDIATE` makes every transaction take the write lock, even one that ends up only reading.
-- One server only: SQLite can't be shared by several application servers.
-- WAL keeps two more files next to the database (`-wal` and `-shm`), so PHP must be able to write to its folder, and a backup must use `sqlite3 .backup` instead of copying the file. WAL doesn't work on a network filesystem: set `DB_JOURNAL_MODE=delete` there.
-
-Moving to MySQL or PostgreSQL later needs no code change: the code uses Eloquent and the query builder, and the only raw SQL is `lower(name)`, in a validation rule and a unique index, which both support. The `lockForUpdate()` calls, which SQLite ignores, then start working too.
+- The tests don't run on the production engine, so a difference between SQLite and MySQL can pass every test and fail in production. One did: a migration dropped an index with a raw `DROP INDEX`, which only SQLite accepts, and failed the first MySQL deploy. That's why migrations use Blueprint wherever it can express the change ([section 6.4](#64-migrations)).
+- Text comparisons differ. MySQL compares with the column's collation, Laravel's default `utf8mb4_unicode_ci`, which ignores case and accents, so `Café` and `Cafe` are the same name in production. SQLite's `lower()` only lowercases ASCII letters, so locally `ÉMILE` and `émile` are two different names.
+- Locally, SQLite takes one writer at a time, and `IMMEDIATE` makes every transaction take the write lock, even one that ends up only reading.
+- WAL keeps two more files next to the database (`-wal` and `-shm`), so PHP must be able to write to its folder. WAL doesn't work on a network filesystem: set `DB_JOURNAL_MODE=delete` there.
 
 **Example.**
 
@@ -218,7 +217,7 @@ Moving to MySQL or PostgreSQL later needs no code change: the code uses Eloquent
 
 **Why.** A queue worker is one more process to deploy, supervise and monitor. At this API's scale, sending an email inline costs a few hundred milliseconds on a handful of endpoints (register, a new verification link, password reset).
 
-**Advantages.** Simpler to run: `php artisan serve` locally, PHP-FPM and a cron entry in production.
+**Advantages.** Simpler to run: `php artisan serve` locally, and in production an App cluster on Laravel Cloud with its scheduler on, without a worker cluster.
 
 **Disadvantages.** A slow mail server slows those requests down. A failing one doesn't fail them: registering and asking for a password reset report the failure (`rescue()`) and answer as usual, because the account is already saved and the user can ask for a new email. Only `POST /auth/email/verification-notification`, whose whole job is sending, answers `500`. When that matters, making the notifications implement `ShouldQueue` and running a worker is a small change.
 
@@ -554,7 +553,7 @@ final class PruneLogs
 }
 ```
 
-Deleting a chunk at a time keeps each statement short, so SQLite's write lock is never held long and the API's own writes run between the chunks.
+Deleting a chunk at a time keeps each statement short, so no statement holds the database's locks for long (SQLite's write lock locally, MySQL's row locks in production) and the API's own writes run between the chunks.
 
 **Where.** `app/Actions`. Create one with `php artisan make:class Actions/<Domain>/<Name>`. `tests/Arch/ActionsTest.php` checks that actions are final, have `handle()` and are only used by controllers, middleware, commands and jobs. `tests/Arch/Http/MiddlewareTest.php` and `tests/Arch/Console/CommandsTest.php` forbid models and the `DB` facade in middleware and commands.
 
@@ -839,7 +838,7 @@ return DB::transaction(function () use ($post, $payload): Post {
 });
 ```
 
-**Why.** Two requests can check the same condition at the same time and both pass ("is there still an admin left?", "is this record still unchanged?"). The lock and the fresh read make the second request see the first one's result. On SQLite, `lockForUpdate()` does nothing, and the `IMMEDIATE` transaction mode does the same job ([section 3.5](#35-sqlite-everywhere-production-included)). On MySQL or PostgreSQL, the locks work as written.
+**Why.** Two requests can check the same condition at the same time and both pass ("is there still an admin left?", "is this record still unchanged?"). The lock and the fresh read make the second request see the first one's result. In production, on MySQL, the locks work as written. On SQLite, locally and in the tests, `lockForUpdate()` does nothing, and the `IMMEDIATE` transaction mode does the same job ([section 3.5](#35-sqlite-locally-and-in-the-tests-mysql-in-production)).
 
 **Advantages.** Race conditions are handled in the code, the same way on every database.
 
@@ -859,7 +858,7 @@ try {
 }
 ```
 
-A uniqueness rule that Blueprint can't express, such as one that ignores case, is a raw statement in the migration:
+A uniqueness rule that Blueprint can't express, such as one that ignores case, is a raw statement in the migration, written so that both SQLite and MySQL accept it:
 
 ```php
 DB::statement('CREATE UNIQUE INDEX tags_created_by_name_unique ON tags (created_by, (lower(name)))');
@@ -890,6 +889,7 @@ DB::statement('CREATE UNIQUE INDEX tags_created_by_name_unique ON tags (created_
 - Foreign keys are `foreignUuid(…)->constrained()` with an **explicit** on-delete action: `nullOnDelete()` for "who did it" columns such as `created_by`, and `restrictOnDelete()` or `cascadeOnDelete()` otherwise.
 - Columns used in filters, joins and sorts get an index.
 - Once a migration may have run somewhere, a change is a **new** migration, and a migration that changes the meaning of data also migrates the existing rows. Before the first deployment, the original migrations were edited in place (for example to switch to UUIDs).
+- Migrations run on SQLite locally and on MySQL in production, so they use Blueprint wherever it can express the change, and a raw statement must work on both. Dropping an index is `$table->dropUnique('…')`, never a raw `DROP INDEX`, whose syntax differs between the two.
 
 **Why.** Writing the on-delete action every time forces the question "what should happen to these rows?" instead of inheriting a default. Data migrations keep existing databases consistent with the new code.
 
@@ -922,7 +922,7 @@ DB::statement('CREATE UNIQUE INDEX tags_created_by_name_unique ON tags (created_
 - A token can be revoked on its own, and a user can have one per device.
 
 **Disadvantages.**
-- A browser client has to store the token somewhere (memory, storage), with the risks that come with it. Sanctum's cookie-based SPA authentication is an alternative for a first-party website on the same domain.
+- A browser client has to store the token somewhere (memory, storage), with the risks that come with it. Sanctum's cookie-based SPA authentication is an alternative for a first-party website on the same domain, such as `quottos.com` for `api.quottos.com`.
 
 ### 7.2 Hand-written auth controllers, no starter kit
 
@@ -957,7 +957,7 @@ DB::statement('CREATE UNIQUE INDEX tags_created_by_name_unique ON tags (created_
 
 **Advantages.** The flows work for any client, and use Laravel's own signing, expiry and throttling.
 
-**Disadvantages.** A user must copy a link or a token into a client: a website built later would normally put its own page in between.
+**Disadvantages.** A user must copy a link or a token into a client, the Quottos website included: the emails point to the API, not to pages of `quottos.com`.
 
 ### 7.5 401 and 403 instead of redirects
 
@@ -1028,7 +1028,7 @@ A limiter can return several `Limit`s, and a request is refused as soon as one i
 
 **Advantages.** Every route is protected, and the limits are in one file.
 
-**Disadvantages.** The counters live in the cache store (the database by default), so with several application servers, the store must be one they share, such as Redis.
+**Disadvantages.** The counters live in the cache store (the database by default), so with several replicas, the store must be one they all share, such as the MySQL database or Redis, never `file`: on Laravel Cloud, each replica has its own disk.
 
 **Where.** `AppServiceProvider::configureRateLimiting()`. `tests/Feature/Bootstrap/AppTest.php` fails when a route misses `api` or `writes`.
 
@@ -1062,7 +1062,7 @@ The responses that carry an access token (logging in and registering) also get `
 
 ### 9.4 CORS for token clients
 
-**Decision.** `config/cors.php` allows the origins in `CORS_ALLOWED_ORIGINS`, a comma-separated list such as `https://quottos.com,https://www.quottos.com` (every origin, `*`, by default), with `supports_credentials` off. Its `paths` are `v1/*` instead of Laravel's `api/*`, since the routes have no `/api` prefix, and `max_age` is an hour, so a browser doesn't send a preflight request before every call.
+**Decision.** `config/cors.php` allows the origins in `CORS_ALLOWED_ORIGINS`, a comma-separated list such as `https://quottos.com,http://localhost:3000` (every origin, `*`, by default), with `supports_credentials` off. Its `paths` are `v1/*` instead of Laravel's `api/*`, since the routes have no `/api` prefix, and `max_age` is an hour, so a browser doesn't send a preflight request before every call.
 
 **Why.** The API uses Bearer tokens, not cookies, so a page on another origin can only send a token it already has. Restricting origins is still possible per environment.
 
@@ -1125,17 +1125,17 @@ The responses that carry an access token (logging in and registering) also get `
 | `app:prune-expired-tokens` | `PruneExpiredAccessTokens`, `PruneExpiredPasswordResetTokens` | Expired password reset tokens, and access tokens given an expiry |
 | `app:prune-unverified-users` | `PruneUnverifiedUsers` | Accounts older than their retention that never verified their email, for good, with their tokens. Admins and deleted accounts are kept |
 
-In production, one cron entry runs `php artisan schedule:run` every minute.
+In production, Laravel Cloud runs `php artisan schedule:run` every minute, once the **Scheduler** is turned on in the App cluster's settings.
 
 **Why.** Logs that grow forever slow the database and keep personal data longer than needed. The retention is configurable because the right value depends on the use. An email can never be changed, so an account registered with a mistyped address, or with somebody else's, would keep that email taken forever: deleting it frees the email. A command run by hand applies the same retention as the schedule, so it never deletes an account that was just created.
 
-**Disadvantages.** The scheduler needs a cron entry: forgetting it means nothing is cleaned.
+**Disadvantages.** The scheduler must be turned on: forgetting it means nothing is cleaned. With several replicas, Laravel Cloud runs the schedule on each of them, and the tasks don't use `onOneServer()`, so each cleanup runs once per replica: harmless, since a second run finds nothing left to delete, but wasted work.
 
 ### 10.4 Health check
 
 **Decision.** The application uses Laravel's built-in `/up` route (`health: '/up'` in `bootstrap/app.php`) instead of an API endpoint of its own. `AppServiceProvider::configureHealthCheck()` makes it query the database with `select 1`.
 
-**Why.** It already exists, answers without touching the API's middleware, and is what monitoring tools and Laravel's deployment tools expect. On its own, `/up` answers 200 as long as PHP runs, even when the database file can't be read, so an uptime monitor would miss the one failure that breaks every endpoint. With the query, a broken database makes `/up` answer 500 (`{"status": "down"}` in JSON) and report the exception.
+**Why.** It already exists, answers without touching the API's middleware, and is what monitoring tools and Laravel's deployment tools expect. On its own, `/up` answers 200 as long as PHP runs, even when the database can't be reached, so an uptime monitor would miss the one failure that breaks every endpoint. With the query, a broken database makes `/up` answer 500 (`{"status": "down"}` in JSON) and report the exception.
 
 ---
 
@@ -1216,7 +1216,7 @@ class MakeAdminCommand extends Command
 | File | Change | Why |
 | --- | --- | --- |
 | `bootstrap/app.php` | `apiPrefix: ''`, `throttleApi()`, `trustHosts()`, two global middleware, `redirectGuestsTo(null)`, the `verified` alias, JSON errors | Sections [5.4](#54-one-error-format-rendered-in-one-place), [7.5](#75-401-and-403-instead-of-redirects), [9](#9-security-hardening), [10.1](#101-a-usage-log-written-after-the-response) |
-| `config/database.php` | SQLite in WAL mode, with a 5-second `busy_timeout`, `synchronous` set to `NORMAL` and `transaction_mode` to `IMMEDIATE` | [Section 3.5](#35-sqlite-everywhere-production-included) |
+| `config/database.php` | SQLite in WAL mode, with a 5-second `busy_timeout`, `synchronous` set to `NORMAL` and `transaction_mode` to `IMMEDIATE`. The MySQL connection, used in production, is Laravel's default | [Section 3.5](#35-sqlite-locally-and-in-the-tests-mysql-in-production) |
 | `config/hashing.php` | Published, `driver` set to `argon2id` | [Section 9.6](#96-argon2id-password-hashes) |
 | `config/cors.php` | Published, `paths` on `v1/*`, origins from `CORS_ALLOWED_ORIGINS`, no credentials, `max_age` of an hour | [Section 9.4](#94-cors-for-token-clients) |
 | `config/sanctum.php` | Published by `install:api`, `expiration` left `null`, `guard` emptied and `routes` off | Sections [7.1](#71-sanctum-personal-access-tokens-no-sessions) and [7.3](#73-tokens-that-never-expire) |
@@ -1287,7 +1287,7 @@ Controller tests group their cases in one `describe('<action>')` block per actio
 
 **Advantages.** High confidence, and refactoring internals doesn't break tests.
 
-**Disadvantages.** Slower than pure unit tests (the whole suite takes about half a minute).
+**Disadvantages.** Slower than pure unit tests (the whole suite takes about half a minute). The tests run on SQLite while production runs on MySQL, so a difference between the two engines isn't caught ([section 3.5](#35-sqlite-locally-and-in-the-tests-mysql-in-production)).
 
 ### 14.3 What an endpoint test covers
 
@@ -1457,6 +1457,7 @@ Changing your mind is part of building something. These were tried and removed, 
 | A Repository under every Service, and a `make:repository` generator | Services that query Eloquent directly | The pattern doesn't fit Active Record ([section 4.5](#45-one-service-per-resource-and-no-repositories)) |
 | One `AuthController` with `register`, `login`, `logout` and `me` methods | `RegisteredUserController`, `AccessTokenController`, `CurrentUserController`, … | Resource methods only ([section 4.4](#44-thin-final-controllers-with-resource-methods-only)) |
 | Auto-increment integer ids | UUIDv7 | Integer ids leak counts and growth ([section 3.7](#37-uuidv7-primary-keys)) |
+| SQLite in production | MySQL on Laravel Cloud | Laravel Cloud's filesystem is reset on every deploy, so an SQLite file can't keep its data ([section 3.5](#35-sqlite-locally-and-in-the-tests-mysql-in-production)) |
 | A Blade landing page with Vite and Tailwind | A JSON document at `/`, no npm | The project is an API only ([section 3.1](#31-an-api-only-with-no-frontend)) |
 | A custom `/v1/health` endpoint | Laravel's `/up` | It already exists ([section 10.4](#104-health-check)) |
 | Laravel's default error format | JSON:API errors for everything | One shape for every error ([section 5.4](#54-one-error-format-rendered-in-one-place)) |
