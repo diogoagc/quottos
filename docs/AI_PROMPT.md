@@ -132,7 +132,7 @@ Use exactly this configuration (the middleware classes are created in later step
 ```php
 ->withMiddleware(function (Middleware $middleware): void {
     $middleware->throttleApi();
-    $middleware->trustHosts();
+    $middleware->trustHosts(at: fn (): array => request()->is('up') ? ['.*'] : []); // /up answers the platform's probe at the instance's IP
     $middleware->append(AddSecurityHeaders::class);
     $middleware->append(LogApiRequests::class); // only if the usage log is wanted
     $middleware->redirectGuestsTo(null);

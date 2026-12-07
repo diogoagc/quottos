@@ -1052,11 +1052,11 @@ The responses that carry an access token (logging in and registering) also get `
 
 ### 9.3 URLs built from APP_URL, and trusted hosts
 
-**Decision.** `AppServiceProvider::configureUrls()` builds every URL from `APP_URL`, its scheme included (`URL::forceRootUrl()`, `URL::forceScheme()`), and `$middleware->trustHosts()` makes the request's host checks answer `400` to a forged `Host` header.
+**Decision.** `AppServiceProvider::configureUrls()` builds every URL from `APP_URL`, its scheme included (`URL::forceRootUrl()`, `URL::forceScheme()`), and `$middleware->trustHosts()` makes the request's host checks answer `400` to a forged `Host` header. The health check `/up` is the exception and answers whatever the host, because Laravel Cloud probes each instance at its IP address (`Host: [2a05:…]`): without it, every deploy fails its startup check. `/up` builds nothing from the request's URL, so it has no host to forge.
 
 **Why.** URLs in emails are built during a request. Built from the `Host` header, anyone could get a genuine password reset email sent that tells its recipient to send their token to another host.
 
-**Disadvantages.** `APP_URL` must be exactly the URL the API is served at, or signatures won't match.
+**Disadvantages.** `APP_URL` must be exactly the URL the API is served at, or signatures won't match. The tests run with the host checks off, as Laravel turns them off there, so `tests/Feature/Bootstrap/AppTest.php` switches to production to check them.
 
 **Behind a proxy.** `config/trustedproxy.php` reads `TRUSTED_PROXIES`: the IPs or CIDR ranges of the proxies in front of the app (a load balancer, Cloudflare), or `*`. Laravel's `TrustProxies` middleware then takes the client's IP and the scheme from their `X-Forwarded-*` headers. Without it, every client behind the proxy has the proxy's IP, so each per-IP rate limit is one bucket shared by everybody, and the app sees HTTP, so it sends no `Strict-Transport-Security`. It's empty by default: no proxy is trusted, so a client can't forge its IP. `tests/Feature/Config/TrustedProxyTest.php` checks both.
 

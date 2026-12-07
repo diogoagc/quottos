@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Author;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Exceptions;
@@ -163,4 +164,29 @@ describe('rate limiting', function () {
         ['auth.password.forgot', 'password-reset'],
         ['auth.password.reset', 'password-reset'],
     ]);
+});
+
+describe('trusted hosts', function () {
+    /*
+     * Laravel only checks the host outside `local` and the tests, and the trusted hosts stay set on the Request class.
+     */
+    beforeEach(function () {
+        $this->app->detectEnvironment(fn (): string => 'production');
+    });
+
+    afterEach(function () {
+        Request::setTrustedHosts([]);
+    });
+
+    it('answers the health check at the IP address Laravel Cloud probes an instance at', function () {
+        $response = $this->get('http://[2a05:d014:145b:561b:4782::c9]/up');
+
+        $response->assertOk();
+    });
+
+    it('returns 400 to an API request whose host is not the host of APP_URL', function () {
+        $response = $this->getJson('http://[2a05:d014:145b:561b:4782::c9]/v1/quotes/random');
+
+        $response->assertBadRequest();
+    });
 });

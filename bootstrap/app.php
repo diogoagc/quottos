@@ -31,8 +31,11 @@ return Application::configure(basePath: dirname(__DIR__))
          * Only trust the host of `APP_URL` and its subdomains, outside `local` and the tests. The app builds its URLs
          * from `APP_URL`, but what reads the request's own URL, such as the pagination links and the signature check,
          * answers a 400 instead of using a forged `Host` header.
+         *
+         * The health check answers whatever the host: Laravel Cloud probes each instance at its IP address, and `/up`
+         * reads nothing from the request's URL.
          */
-        $middleware->trustHosts();
+        $middleware->trustHosts(at: fn (): array => request()->is('up') ? ['.*'] : []);
 
         /**
          * Global, so every response gets the security headers: unknown routes and errors included.
